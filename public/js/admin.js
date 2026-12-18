@@ -55,6 +55,28 @@ const STR = {
     'adm.deletedBadge': 'محذوفة',
     'adm.deletedAt': 'تاريخ الحذف',
     'adm.deletedConvs': 'محادثات محذوفة',
+    'adm.visits': 'الزيارات',
+    'adm.byHour': 'الزيارات بالساعة (النهاردة)',
+    'adm.searchVisits': 'ابحث بالـIP أو المسار أو الإيميل',
+    'adm.from': 'من',
+    'adm.to': 'إلى',
+    'adm.refresh': 'تحديث',
+    'adm.visitsToday': 'زيارات النهاردة',
+    'adm.visitorsToday': 'زوار فريدين النهاردة',
+    'adm.visitsWeek': 'زيارات الأسبوع',
+    'adm.visitorsWeek': 'زوار فريدين الأسبوع',
+    'adm.visitsTotal': 'إجمالي الزيارات',
+    'adm.signedInToday': 'زيارات من مسجلين (النهاردة)',
+    'adm.time': 'الوقت',
+    'adm.page': 'الصفحة',
+    'adm.device': 'الجهاز',
+    'adm.browser': 'المتصفح',
+    'adm.os': 'النظام',
+    'adm.country': 'الدولة',
+    'adm.visitor': 'الزائر',
+    'adm.guest': 'زائر',
+    'adm.hour': 'الساعة',
+    'adm.refreshed': 'اتحدّث',
     'adm.error': 'حصل خطأ',
     'adm.noAccess': 'الصفحة غير موجودة',
     'adm.lang': 'EN',
@@ -113,6 +135,28 @@ const STR = {
     'adm.deletedBadge': 'Deleted',
     'adm.deletedAt': 'Deleted at',
     'adm.deletedConvs': 'Deleted chats',
+    'adm.visits': 'Visits',
+    'adm.byHour': 'Visits by hour (today)',
+    'adm.searchVisits': 'Search by IP, path or email',
+    'adm.from': 'From',
+    'adm.to': 'To',
+    'adm.refresh': 'Refresh',
+    'adm.visitsToday': 'Visits today',
+    'adm.visitorsToday': 'Unique visitors today',
+    'adm.visitsWeek': 'Visits this week',
+    'adm.visitorsWeek': 'Unique visitors this week',
+    'adm.visitsTotal': 'Total visits',
+    'adm.signedInToday': 'Signed-in visits (today)',
+    'adm.time': 'Time',
+    'adm.page': 'Page',
+    'adm.device': 'Device',
+    'adm.browser': 'Browser',
+    'adm.os': 'OS',
+    'adm.country': 'Country',
+    'adm.visitor': 'Visitor',
+    'adm.guest': 'Guest',
+    'adm.hour': 'Hour',
+    'adm.refreshed': 'Refreshed',
     'adm.error': 'Something went wrong',
     'adm.noAccess': 'Not found',
     'adm.lang': 'ع',
@@ -125,6 +169,9 @@ const state = {
   tab: 'stats',
   users: [],
   convs: [],
+  visits: [],
+  visitStats: null,
+  visitsLoaded: false,
   settings: {},
 };
 
@@ -330,10 +377,88 @@ function fillSettings() {
   $('#set-registration').checked = s.registration_open !== 'false';
 }
 
+/* ------------------------------------------------------------------ visits */
+function renderVisitCards(stats) {
+  const cards = [
+    [stats.today, t('adm.visitsToday')],
+    [stats.todayVisitors, t('adm.visitorsToday')],
+    [stats.week, t('adm.visitsWeek')],
+    [stats.weekVisitors, t('adm.visitorsWeek')],
+    [stats.total, t('adm.visitsTotal')],
+    [stats.todaySignedIn, t('adm.signedInToday')],
+  ];
+  $('#visit-cards').innerHTML = cards
+    .map(([n, l]) => `<div class="stat"><span class="n">${esc(n ?? 0)}</span><span class="l">${esc(l)}</span></div>`)
+    .join('');
+
+  const hourly = stats.hourly || [];
+  const max = Math.max(1, ...hourly);
+  $('#visit-hours').innerHTML = hourly
+    .map(
+      (count, hour) =>
+        `<span class="hour" title="${esc(String(hour).padStart(2, '0'))}:00 — ${count}">
+           <span class="hour-bar" style="height:${Math.max(2, (count / max) * 100)}%" data-zero="${count ? '0' : '1'}"></span>
+           <span class="hour-label">${hour % 3 === 0 ? String(hour).padStart(2, '0') : ''}</span>
+         </span>`
+    )
+    .join('');
+}
+
+function renderVisits() {
+  const stats = state.visitStats;
+  if (stats) renderVisitCards(stats);
+  $('#visit-count').textContent = String(state.visits.length);
+  $('#visit-table').innerHTML = `
+    <thead><tr>
+      <th>${esc(t('adm.time'))}</th><th>${esc(t('adm.page'))}</th><th>${esc(t('adm.device'))}</th>
+      <th>${esc(t('adm.browser'))}</th><th>${esc(t('adm.os'))}</th><th>${esc(t('adm.country'))}</th>
+      <th>IP</th><th>${esc(t('adm.visitor'))}</th>
+    </tr></thead>
+    <tbody>${
+      state.visits
+        .map(
+          (v) => `<tr>
+        <td class="nowrap">${esc(fmtDate(v.at))}</td>
+        <td class="email">${esc(v.path)}</td>
+        <td>${esc(v.device || '—')}</td>
+        <td>${esc(v.browser || '—')}</td>
+        <td>${esc(v.os || '—')}</td>
+        <td>${esc(v.country || '—')}</td>
+        <td class="email">${esc(v.ip || '—')}</td>
+        <td class="email">${esc(v.email || t('adm.guest'))}</td>
+      </tr>`
+        )
+        .join('') || `<tr><td colspan="8" class="muted">${esc(t('adm.empty'))}</td></tr>`
+    }</tbody>`;
+}
+
+async function loadVisits() {
+  const params = new URLSearchParams();
+  const search = $('#visit-search').value.trim();
+  const from = $('#visit-from').value;
+  const to = $('#visit-to').value;
+  if (search) params.set('search', search);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  try {
+    const data = await api(`/api/admin/visits${params.toString() ? `?${params}` : ''}`);
+    state.visits = data.visits;
+    state.visitStats = data.stats;
+    state.visitsLoaded = true;
+    renderVisits();
+  } catch {
+    toast(t('adm.error'), false);
+  }
+}
+
 function renderAll() {
   if (state.tab === 'stats') return;
   if (state.tab === 'users') renderUsers();
   if (state.tab === 'convs') renderConvs();
+  if (state.tab === 'visits') {
+    if (state.visitsLoaded) renderVisits();
+    else loadVisits();
+  }
   if (state.tab === 'settings') fillSettings();
 }
 
@@ -413,6 +538,18 @@ function wire() {
   });
 
   $('#conv-view-close').addEventListener('click', () => $('#conv-view').classList.add('is-hidden'));
+
+  let visitTimer;
+  $('#visit-search').addEventListener('input', () => {
+    clearTimeout(visitTimer);
+    visitTimer = setTimeout(loadVisits, 250);
+  });
+  $('#visit-from').addEventListener('change', loadVisits);
+  $('#visit-to').addEventListener('change', loadVisits);
+  $('#visit-refresh').addEventListener('click', () => {
+    loadVisits();
+    toast(t('adm.refreshed'));
+  });
 
   $('#settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
