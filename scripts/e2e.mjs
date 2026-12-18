@@ -59,7 +59,10 @@ const waitIdle = async (timeout = 30000) => {
 const email = `zyad.${Date.now()}@zaya.test`;
 const password = 'ZayaTest2026!';
 
-await page.goto(BASE, { waitUntil: 'networkidle' });
+// domcontentloaded + an explicit readiness wait: the app now shows a waking
+// state and pings the server first, so "networkidle" is the wrong signal here.
+await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#wake', { state: 'detached', timeout: 60_000 }).catch(() => {});
 
 await step('auth screen renders (Arabic, dark)', async () => {
   await page.waitForSelector('#auth-view:not(.is-hidden)');
@@ -182,7 +185,8 @@ await step('settings modal opens and shows privacy notice', async () => {
 });
 
 await step('reload keeps the session and the conversation', async () => {
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#wake', { state: 'detached', timeout: 60_000 }).catch(() => {});
   await page.waitForSelector('#shell:not(.is-hidden)', { timeout: 8000 });
   await page.waitForSelector('.conv-item', { timeout: 6000 });
   await page.click('.conv-item');
