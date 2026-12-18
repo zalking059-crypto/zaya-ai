@@ -107,6 +107,15 @@
         <input id="visit-search" data-i18n-ph="adm.searchVisits" placeholder="ابحث بالـIP أو المسار أو الإيميل">
       </div>
       <label class="adm-date">
+        <span data-i18n="adm.kind">النوع</span>
+        <select id="visit-kind">
+          <option value="" data-i18n="adm.kindAll">الكل</option>
+          <option value="login" data-i18n="adm.kindLogin">تسجيل دخول</option>
+          <option value="signup" data-i18n="adm.kindSignup">حساب جديد</option>
+          <option value="page" data-i18n="adm.kindPage">زيارة</option>
+        </select>
+      </label>
+      <label class="adm-date">
         <span data-i18n="adm.from">من</span>
         <input type="date" id="visit-from">
       </label>
