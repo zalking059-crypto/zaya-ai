@@ -15,8 +15,33 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/hljs.css">
+<style>
+  /* Painted inline so the waking state shows before app.css finishes loading. */
+  #wake{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0b1020;color:#e8eefb;
+        font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .3s ease}
+  #wake.is-done{opacity:0;pointer-events:none}
+  #wake .wake-card{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(320px,80vw);text-align:center}
+  #wake img{width:44px;height:44px;border-radius:12px}
+  #wake .wake-title{margin:0;font-size:15px;font-weight:650}
+  #wake .wake-bar{width:100%;height:4px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+  #wake .wake-bar span{display:block;height:100%;width:8%;border-radius:99px;background:linear-gradient(90deg,#5eead4,#3b82f6);transition:width .6s ease}
+  #wake .wake-sub{margin:0;font-size:12px;color:#93a2bd;min-height:16px}
+  #wake .wake-retry{margin-top:4px;padding:8px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.2);
+        background:transparent;color:#e8eefb;font-size:12.5px;font-weight:600;cursor:pointer}
+  #wake .wake-retry.is-hidden{display:none}
+</style>
 </head>
 <body>
+
+<div id="wake" role="status" aria-live="polite">
+  <div class="wake-card">
+    <img src="/assets/logo-mark.svg" alt="" width="44" height="44">
+    <p class="wake-title" data-i18n="wake.title">الموقع بيصحى، ثواني…</p>
+    <div class="wake-bar"><span id="wake-fill"></span></div>
+    <p class="wake-sub" id="wake-sub" data-i18n="wake.sub">بنجهّز كل حاجة قبل ما تبدأ.</p>
+    <button type="button" class="wake-retry is-hidden" id="wake-retry" data-i18n="wake.retry">جرّب تاني</button>
+  </div>
+</div>
 
 <!-- icon sprite -->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -173,7 +198,10 @@
     <div class="composer-dock">
       <div class="privacy-banner is-hidden" id="privacy-banner" role="status">
         <svg class="pb-icon"><use href="#i-spark"/></svg>
-        <p data-i18n="privacy.notice">النسخة المجانية من Gemini قد تستخدم المحتوى لتحسين منتجات Google. لا ترسل بيانات شخصية أو حساسة.</p>
+        <div class="pb-text">
+          <p data-i18n="privacy.notice">النسخة المجانية من Gemini قد تستخدم المحتوى لتحسين منتجات Google. لا ترسل بيانات شخصية أو حساسة.</p>
+          <p data-i18n="privacy.owner">صاحب الموقع (الأدمن) يقدر يراجع محادثاتك من لوحة التحكم.</p>
+        </div>
         <button class="btn btn-small" type="button" data-action="ack-privacy" data-i18n="privacy.ok">فهمت</button>
       </div>
       <form class="composer" id="composer">
@@ -257,6 +285,8 @@
         <h3 data-i18n="settings.privacy">الخصوصية</h3>
         <p class="privacy-note" data-i18n="privacy.notice">النسخة المجانية من Gemini قد تستخدم المحتوى لتحسين منتجات Google. لا ترسل بيانات شخصية أو حساسة.</p>
         <p class="set-help" data-i18n="privacy.local">المحادثات محفوظة في قاعدة بيانات على السيرفر بتاعك فقط. مفيش لوجز لمحتوى الرسائل.</p>
+        <p class="set-help" data-i18n="privacy.owner">صاحب الموقع (الأدمن) يقدر يراجع محادثاتك من لوحة التحكم.</p>
+        <p class="set-help"><a href="/privacy.html" target="_blank" rel="noopener" data-i18n="privacy.policyLink">سياسة الخصوصية</a></p>
       </section>
 
       <section class="set-section danger">
