@@ -430,3 +430,71 @@ h1, h2, h3 { letter-spacing: -0.015em; line-height: 1.25; }
   border-color: #0b1220;
   border-top-color: transparent;
 }
+
+
+/* ------------------------------------------------------ mobile polish */
+/* The shell follows the visual viewport so the composer never hides under
+   the on-screen keyboard. --app-h is written by app.js. */
+.shell { height: var(--app-h, 100dvh); }
+body.kb-open .thread { scroll-behavior: auto; }
+body.drawer-open { overflow: hidden; }
+
+@media (max-width: 980px) {
+  /* 44px minimum touch targets */
+  .icon-btn { width: 44px; height: 44px; }
+  .icon-btn svg { width: 19px; height: 19px; }
+  .top-actions { gap: 2px; }
+  .send-btn { width: 46px; height: 46px; }
+  .stop-btn { width: 46px; height: 46px; }
+  .msg-actions .msg-act,
+  .msg-actions button { min-height: 40px; padding: 0 12px; font-size: 12.5px; }
+  .conv-item { min-height: 52px; }
+  .conv-item .conv-actions button { width: 40px; height: 40px; }
+  .side-nav { min-height: 52px; }
+  .user-chip { min-height: 56px; }
+  .composer-dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .sidebar { padding-bottom: env(safe-area-inset-bottom); }
+  .suggestions { gap: 10px; }
+  .bubble { max-width: 100%; }
+}
+
+@media (max-width: 420px) {
+  .thread { padding-inline: 12px; }
+  .composer-dock { padding-inline: 10px; }
+  .suggestions { gap: 8px; }
+  .suggestion { padding: 13px 14px; }
+  .modal-card { padding: 18px 16px; }
+  .field input, .field textarea { font-size: 16px; } /* no iOS zoom on focus */
+  .search input, #visit-search { font-size: 16px; }
+}
+
+@media (max-width: 340px) {
+  .thread { padding-inline: 9px; }
+  .bubble { font-size: 14px; }
+  .conv-title { font-size: 13px; }
+  .suggestion .s-title { font-size: 13.5px; }
+  .suggestion .s-sub { font-size: 11.5px; }
+  .brand-name { font-size: 14px; }
+  .cards { gap: 8px; }
+  .stat { padding: 11px 12px; }
+  .stat .n { font-size: 20px; }
+}
+
+
+/* -------------------------------------------------- mobile pass: fixes */
+@media (max-width: 980px) {
+  /* the <=420px rule used to shrink the topbar buttons to 36px */
+  .topbar .icon-btn { width: 44px; height: 44px; }
+  .topbar { gap: 4px; }
+  .auth-card .btn,
+  .auth-submit { min-height: 48px; }
+  .field input, .field textarea { min-height: 46px; }
+  /* tables keep their columns and scroll inside their own box */
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-wrap table { min-width: 720px; }
+  #login-table, #user-table, #conv-table, #visit-table { min-width: 720px; }
+}
+@media (max-width: 420px) {
+  .topbar .icon-btn { width: 44px; height: 44px; }
+  .topbar { height: 60px; padding: 0 8px; }
+}
