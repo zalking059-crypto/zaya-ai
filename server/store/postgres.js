@@ -38,7 +38,8 @@ const SCHEMA = `
     user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title      TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
   );
 
   CREATE TABLE IF NOT EXISTS messages (
@@ -129,6 +130,7 @@ export function createPostgresStore(connectionString, options = {}) {
       await pool.query('CREATE INDEX IF NOT EXISTS idx_users_google ON users(google_id)');
       // Image generation was removed: drop its table and stored bytes if present.
       await pool.query('DROP TABLE IF EXISTS images');
+      await pool.query('ALTER TABLE conversations ADD COLUMN IF NOT EXISTS deleted_at TEXT');
     },
     async close() {
       if (pool.end) await pool.end();
