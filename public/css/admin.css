@@ -187,3 +187,15 @@ tr.is-deleted td:first-child { opacity: 1; }
   .adm-date { flex: 1 1 140px; }
   .hours .hour-label { font-size: 8.5px; }
 }
+
+/* app.css locks the body (the chat app scrolls inside its own pane). The admin
+   page is a normal document, so on a phone that lock cut off everything below
+   the fold. Let the admin page scroll like a page. */
+html { height: auto; }
+body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
