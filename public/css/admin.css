@@ -162,3 +162,28 @@ tr.is-deleted td:first-child { opacity: 1; }
 .adm-date select option { background: var(--surface); color: var(--text); }
 .tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; border: 1px solid var(--border); color: var(--text-3); }
 .tag.on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+
+/* ------------------------------------------------------------ mobile pass */
+@media (max-width: 980px) {
+  .adm-main { padding: 14px 12px 48px; }
+  .adm-tabs { padding: 10px 12px 0; gap: 6px; }
+  .adm-tab { min-height: 44px; padding: 11px 14px; font-size: 13px; }
+  .adm-actions .icon-btn { width: 44px; height: 44px; }
+  .adm-actions { gap: 2px; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-wrap table { min-width: 760px; }
+  th, td { white-space: nowrap; }
+  .adm-card { padding: 14px 12px; }
+  .hours { height: 104px; }
+  .adm-date { height: 44px; }
+  .search { height: 44px; }
+  .btn { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .adm-main { padding: 12px 10px 44px; }
+  #visit-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-toolbar { gap: 8px; }
+  .adm-toolbar .search { width: 100%; }
+  .adm-date { flex: 1 1 140px; }
+  .hours .hour-label { font-size: 8.5px; }
+}
