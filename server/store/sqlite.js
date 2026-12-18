@@ -43,6 +43,9 @@ export function createSqliteStore() {
     async getConversation(id, userId) {
       return db.getConversation(id, userId) || null;
     },
+    async getConversationById(id) {
+      return db.db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) || null;
+    },
     async createConversation(userId, title) {
       return db.createConversation(userId, title);
     },
@@ -70,6 +73,46 @@ export function createSqliteStore() {
     },
     async deleteMessagesFrom(conversationId, seq) {
       db.deleteMessagesFrom(conversationId, seq);
+    },
+
+    async listUsers(opts) {
+      return db.listUsers(opts);
+    },
+    async setUserDisabled(id, disabled) {
+      db.setUserDisabled(id, disabled);
+    },
+    async listAllConversations(opts) {
+      return db.listAllConversations(opts);
+    },
+    async adminStats() {
+      return db.adminStats();
+    },
+    async getSettings() {
+      return db.getSettings();
+    },
+    async setSettings(patch) {
+      return db.setSettings(patch);
+    },
+    async logAdminLogin(entry) {
+      db.logAdminLogin(entry);
+    },
+    async listAdminLogins(limit) {
+      return db.listAdminLogins(limit);
+    },
+    async renewSession(token, days) {
+      return db.renewSession(token, days);
+    },
+    async countMessages(conversationId) {
+      return db.countMessages(conversationId);
+    },
+    async countConversations(userId) {
+      return db.countConversations(userId);
+    },
+    async countUserMessagesSince(userId, sinceIso) {
+      return db.countUserMessagesSince(userId, sinceIso);
+    },
+    async setAdminByEmail(email, value) {
+      db.setAdminByEmail(email, value);
     },
 
     async bumpDailyCounter(key, day) {
