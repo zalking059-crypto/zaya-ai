@@ -1,0 +1,99 @@
+/** Thin client for the ZAYA AI backend. Same-origin, cookie session. */
+
+async function request(path, { method = 'GET', body, signal } = {}) {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    signal,
+  });
+
+  let data = null;
+  const type = res.headers.get('content-type') || '';
+  if (type.includes('application/json')) data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.code = data?.error;
+    err.errors = data?.errors;
+    throw err;
+  }
+  return data;
+}
+
+/** Reads an SSE body and forwards each parsed event. */
+async function readStream(res, onEvent) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const flush = (raw) => {
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const payload = trimmed.slice(5).trim();
+      if (!payload) continue;
+      try {
+        onEvent(JSON.parse(payload));
+      } catch {
+        /* ignore malformed keep-alive chunks */
+      }
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      flush(buffer.slice(0, idx));
+      buffer = buffer.slice(idx + 2);
+    }
+  }
+  if (buffer.trim()) flush(buffer);
+}
+
+export const api = {
+  config: () => request('/api/config'),
+  me: () => request('/api/auth/me'),
+  login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
+  register: (name, email, password, lang) =>
+    request('/api/auth/register', { method: 'POST', body: { name, email, password, lang } }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  updateSettings: (patch) => request('/api/settings', { method: 'PATCH', body: patch }),
+  deleteAccount: (confirmEmail) => request('/api/account', { method: 'DELETE', body: { confirm: confirmEmail } }),
+
+  listConversations: () => request('/api/conversations'),
+  getConversation: (id) => request(`/api/conversations/${id}`),
+  createConversation: (title) => request('/api/conversations', { method: 'POST', body: { title } }),
+  renameConversation: (id, title) => request(`/api/conversations/${id}`, { method: 'PATCH', body: { title } }),
+  deleteConversation: (id) => request(`/api/conversations/${id}`, { method: 'DELETE' }),
+
+  async chatStream({ conversationId, content, regenerate = false, signal, onEvent }) {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ conversationId, content, regenerate }),
+      signal,
+    });
+
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
+      let code = null;
+      try {
+        const j = await res.json();
+        message = j.message || j.error || message;
+        code = j.error;
+      } catch {}
+      const err = new Error(message);
+      err.status = res.status;
+      err.code = code;
+      throw err;
+    }
+    await readStream(res, onEvent);
+  },
+};
