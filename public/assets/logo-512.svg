@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ZAYA AI">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E3050"/>
+      <stop offset="0.5" stop-color="#13223C"/>
+      <stop offset="1" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="z" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#C4F1FF"/>
+      <stop offset="0.45" stop-color="#70D6FF"/>
+      <stop offset="1" stop-color="#2F9BCB"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="118" fill="url(#tile)"/>
+  <rect x="6" y="6" width="500" height="500" rx="114" fill="none" stroke="#70D6FF" stroke-opacity="0.24" stroke-width="3"/>
+
+  <path d="M140 156h232L148 356h232"
+        fill="none" stroke="url(#z)" stroke-width="44"
+        stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+
+  <circle cx="388" cy="108" r="17" fill="#FFFFFF" fill-opacity="0.95"/>
+</svg>
