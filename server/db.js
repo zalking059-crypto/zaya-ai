@@ -87,6 +87,24 @@ db.exec(`
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, key)
   );
+
+  CREATE TABLE IF NOT EXISTS visits (
+    id         TEXT PRIMARY KEY,
+    at         TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    ip         TEXT,
+    user_agent TEXT,
+    device     TEXT,
+    browser    TEXT,
+    os         TEXT,
+    country    TEXT,
+    referrer   TEXT,
+    user_id    TEXT,
+    visitor    TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_visits_at ON visits(at DESC);
+  CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits(visitor, at DESC);
 `);
 
 /* Migrations for databases created by an earlier build. */
@@ -544,4 +562,75 @@ export function lastAssistantMessage(conversationId) {
 
 export function deleteMessagesFrom(conversationId, seq) {
   db.prepare('DELETE FROM messages WHERE conversation_id = ? AND seq >= ?').run(conversationId, seq);
+}
+
+/* ------------------------------------------------------------------ visits */
+
+export function logVisit(v) {
+  db.prepare(
+    `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, visitor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(v.id, v.at, v.path, v.ip, v.userAgent, v.device, v.browser, v.os, v.country, v.referrer, v.userId, v.visitor);
+}
+
+export function listVisits({ search = '', from = null, to = null, limit = 300 } = {}) {
+  const where = [];
+  const params = [];
+  if (from) {
+    where.push('v.at >= ?');
+    params.push(from);
+  }
+  if (to) {
+    where.push('v.at <= ?');
+    params.push(to);
+  }
+  if (search) {
+    const like = `%${search}%`;
+    where.push(
+      '(v.path LIKE ? OR v.ip LIKE ? OR v.device LIKE ? OR v.browser LIKE ? OR v.os LIKE ? OR v.country LIKE ? OR u.email LIKE ?)'
+    );
+    params.push(like, like, like, like, like, like, like);
+  }
+  const rows = db
+    .prepare(
+      `SELECT v.*, u.email FROM visits v LEFT JOIN users u ON u.id = v.user_id
+       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+       ORDER BY v.at DESC LIMIT ?`
+    )
+    .all(...params, limit);
+  return rows.map((r) => ({
+    id: r.id,
+    at: r.at,
+    path: r.path,
+    ip: r.ip || '',
+    device: r.device || '',
+    browser: r.browser || '',
+    os: r.os || '',
+    country: r.country || '',
+    referrer: r.referrer || '',
+    email: r.email || null,
+    visitor: r.visitor,
+  }));
+}
+
+export function visitStats({ dayStart, weekStart }) {
+  const one = (sql, params = []) => db.prepare(sql).get(...params) || {};
+  const total = one('SELECT COUNT(*) AS n FROM visits');
+  const today = one(
+    'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ?',
+    [dayStart]
+  );
+  const week = one('SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ?', [weekStart]);
+  const todayRows = db
+    .prepare('SELECT at FROM visits WHERE at >= ? ORDER BY at LIMIT 20000')
+    .all(dayStart);
+  return {
+    total: Number(total.n || 0),
+    today: Number(today.n || 0),
+    todayVisitors: Number(today.u || 0),
+    todaySignedIn: Number(today.s || 0),
+    week: Number(week.n || 0),
+    weekVisitors: Number(week.u || 0),
+    todayTimes: todayRows.map((r) => r.at),
+  };
 }
