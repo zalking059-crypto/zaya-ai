@@ -36,6 +36,8 @@ export const STRINGS = {
     'wake.failed': 'الموقع مش راضي يستجيب دلوقتي. جرّب تاني بعد لحظات.',
     'wake.retry': 'جرّب تاني',
     'auth.working': 'لحظة…',
+    'nav.settings': 'الإعدادات',
+    'nav.settings': 'Settings',
     'nav.newChat': 'محادثة جديدة',
     'nav.chats': 'المحادثات',
     'nav.chatsEmpty': 'لسه مفيش محادثات. ابدأ واحدة جديدة.',
