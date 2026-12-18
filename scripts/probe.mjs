@@ -1,0 +1,21 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } });
+const p = await ctx.newPage();
+p.on('response', async (r) => {
+  if (r.status() >= 400) console.log('HTTP', r.status(), r.url(), (await r.text().catch(() => '')).slice(0, 160));
+});
+await p.goto('http://localhost:4173', { waitUntil: 'networkidle' });
+await p.click('[data-auth-tab="register"]');
+await p.fill('input[name="name"]', 'Probe');
+await p.fill('input[name="email"]', `probe.${Date.now()}@zaya.test`);
+await p.fill('input[name="password"]', 'ZayaTest2026!');
+await p.click('#auth-submit');
+await p.waitForSelector('#shell:not(.is-hidden)');
+await p.click('[data-action="ack-privacy"]');
+await p.fill('#input', 'hello');
+await p.press('#input', 'Enter');
+await p.waitForTimeout(6000);
+await p.reload({ waitUntil: 'networkidle' });
+await p.waitForTimeout(1500);
+await b.close();
