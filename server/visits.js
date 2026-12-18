@@ -200,6 +200,9 @@ function shouldRecord(req) {
 }
 
 function record(req) {
+  // Our own screenshots and E2E runs send this header so test traffic never
+  // shows up as a visitor in the admin panel.
+  if (req.headers['x-zaya-nolog']) return;
   const path = shouldRecord(req);
   if (!path) return;
 
