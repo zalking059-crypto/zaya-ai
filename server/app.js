@@ -8,6 +8,7 @@ import conversationRoutes from './routes/conversations.js';
 import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
 import imageRoutes from './routes/images.js';
+import googleRoutes, { googleStatus } from './routes/google.js';
 
 const app = express();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -105,6 +106,7 @@ app.use('/api', authRoutes);
 app.use('/api', conversationRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', imageRoutes);
+app.use(googleRoutes);
 app.use(adminRoutes);
 
 app.get('/api/health', (_req, res) => {
@@ -116,6 +118,11 @@ app.get('/api/health', (_req, res) => {
  * as soon as the process is listening - the browser uses it to tell "the server
  * is waking up" apart from "the server is ready".
  */
+app.get('/api/auth/google/status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(googleStatus());
+});
+
 app.get('/api/ping', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, t: Date.now() });
