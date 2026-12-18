@@ -423,3 +423,10 @@ h1, h2, h3 { letter-spacing: -0.015em; line-height: 1.25; }
   .icon-btn.is-loading::after,
   .send-btn.is-loading::after { animation-duration: 1.6s; }
 }
+
+/* The primary button is light, so its spinner needs the dark ink to be seen. */
+.btn-primary.is-loading::after,
+.send-btn.is-loading::after {
+  border-color: #0b1220;
+  border-top-color: transparent;
+}
