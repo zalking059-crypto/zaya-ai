@@ -207,6 +207,8 @@ function record(req) {
   if (!allow(ip, path)) return;
 
   const userAgent = String(req.headers['user-agent'] || '').slice(0, 300);
+  // Our own screenshot/E2E runs are headless Chrome: they are not visitors.
+  if (/headlesschrome|puppeteer|playwright/i.test(userAgent)) return;
   const { device, browser, os } = classifyUA(userAgent);
   const row = {
     id: `vis_${crypto.randomBytes(9).toString('base64url')}`,
