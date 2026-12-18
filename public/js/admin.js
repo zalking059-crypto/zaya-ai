@@ -52,6 +52,9 @@ const STR = {
     'adm.readonly': 'قراءة فقط',
     'adm.savedUser': 'اتحفظ',
     'adm.deleted': 'اتحذف',
+    'adm.deletedBadge': 'محذوفة',
+    'adm.deletedAt': 'تاريخ الحذف',
+    'adm.deletedConvs': 'محادثات محذوفة',
     'adm.error': 'حصل خطأ',
     'adm.noAccess': 'الصفحة غير موجودة',
     'adm.lang': 'EN',
@@ -107,6 +110,9 @@ const STR = {
     'adm.readonly': 'Read only',
     'adm.savedUser': 'Saved',
     'adm.deleted': 'Deleted',
+    'adm.deletedBadge': 'Deleted',
+    'adm.deletedAt': 'Deleted at',
+    'adm.deletedConvs': 'Deleted chats',
     'adm.error': 'Something went wrong',
     'adm.noAccess': 'Not found',
     'adm.lang': 'ع',
@@ -191,6 +197,7 @@ function renderStats(data) {
     [s.signupsWeek, t('adm.signupsWeek')],
     [s.messagesToday, t('adm.msgsToday')],
     [s.activeUsersWeek, t('adm.activeWeek')],
+    [s.deletedConversations ?? 0, t('adm.deletedConvs')],
   ];
   $('#stat-cards').innerHTML = cards
     .map(([n, l]) => `<div class="stat"><span class="n">${esc(n)}</span><span class="l">${esc(l)}</span></div>`)
@@ -268,20 +275,24 @@ function renderConvs() {
   $('#conv-table').innerHTML = `
     <thead><tr>
       <th>${esc(t('adm.title'))}</th><th>${esc(t('adm.owner'))}</th>
-      <th>${esc(t('adm.messages'))}</th><th>${esc(t('adm.updated'))}</th><th></th>
+      <th>${esc(t('adm.messages'))}</th><th>${esc(t('adm.updated'))}</th>
+      <th>${esc(t('adm.deletedAt'))}</th><th></th>
     </tr></thead>
     <tbody>${
       state.convs
         .map(
-          (c) => `<tr>
-        <td>${esc(c.title)}</td>
+          (c) => `<tr class="${c.deletedAt ? 'is-deleted' : ''}">
+        <td>${esc(c.title)}${
+            c.deletedAt ? ` <span class="tag off">${esc(t('adm.deletedBadge'))}</span>` : ''
+          }</td>
         <td class="email">${esc(c.email)}</td>
         <td>${c.messages}</td>
         <td>${esc(fmtDate(c.updatedAt))}</td>
+        <td>${c.deletedAt ? esc(fmtDate(c.deletedAt)) : '—'}</td>
         <td><button class="mini" data-conv="${esc(c.id)}">${esc(t('adm.open'))}</button></td>
       </tr>`
         )
-        .join('') || `<tr><td colspan="5" class="muted">${esc(t('adm.empty'))}</td></tr>`
+        .join('') || `<tr><td colspan="6" class="muted">${esc(t('adm.empty'))}</td></tr>`
     }</tbody>`;
 }
 
@@ -290,7 +301,9 @@ async function openConversation(id) {
     const data = await api(`/api/admin/conversations/${id}`);
     $('#conv-view').classList.remove('is-hidden');
     $('#conv-view-title').textContent = data.conversation.title;
-    $('#conv-view-owner').textContent = `${data.owner?.email || ''} · ${t('adm.readonly')}`;
+    $('#conv-view-owner').textContent =
+      `${data.owner?.email || ''} · ${t('adm.readonly')}` +
+      (data.conversation.deletedAt ? ` · ${t('adm.deletedBadge')} ${fmtDate(data.conversation.deletedAt)}` : '');
     // No whitespace inside .read-msg: it renders with white-space: pre-wrap, so
     // template indentation would show up as leading blank lines.
     $('#conv-view-thread').innerHTML = data.messages
