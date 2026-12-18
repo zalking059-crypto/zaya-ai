@@ -53,6 +53,19 @@ const SCHEMA = `
     created_at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS admin_logins (
+    id      TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    email   TEXT NOT NULL,
+    ip      TEXT,
+    at      TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS site_settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS usage_counters (
     day   TEXT NOT NULL,
     key   TEXT NOT NULL,
@@ -63,6 +76,11 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, seq);
   CREATE INDEX IF NOT EXISTS idx_conv_user ON conversations(user_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_messages_role_created ON messages(role, created_at);
+  CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+  CREATE INDEX IF NOT EXISTS idx_admin_logins_at ON admin_logins(at DESC);
+  CREATE INDEX IF NOT EXISTS idx_conv_updated ON conversations(updated_at DESC);
 `;
 
 const nowIso = () => new Date().toISOString();
@@ -78,7 +96,14 @@ export function createPostgresStore(connectionString, options = {}) {
     new pg.Pool({
       connectionString,
       ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : { rejectUnauthorized: false },
-      max: 5,
+      // Small pool on purpose: Neon's pooler already multiplexes, and the free
+      // tier caps connections per branch. Raise PG_POOL_MAX when the plan does.
+      max: Number(process.env.PG_POOL_MAX || 5),
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 15_000,
+      maxUses: 5_000,
+      allowExitOnIdle: true,
+      application_name: 'zaya-ai',
     });
 
   const q = async (sql, params = []) => {
@@ -96,6 +121,10 @@ export function createPostgresStore(connectionString, options = {}) {
       for (const statement of statements) {
         await pool.query(statement);
       }
+      // additive migrations for databases created by an earlier build
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled INTEGER NOT NULL DEFAULT 0');
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_ack INTEGER NOT NULL DEFAULT 0');
     },
     async close() {
       if (pool.end) await pool.end();
@@ -150,6 +179,28 @@ export function createPostgresStore(connectionString, options = {}) {
     async deleteSession(token) {
       if (token) await q('DELETE FROM sessions WHERE token = ?', [token]);
     },
+    async renewSession(token, days = 30) {
+      if (!token) return null;
+      const expires = new Date(Date.now() + days * 86400_000).toISOString();
+      await q('UPDATE sessions SET expires_at = ? WHERE token = ?', [expires, token]);
+      return expires;
+    },
+    async countMessages(conversationId) {
+      const row = await one('SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?', [conversationId]);
+      return Number(row?.n || 0);
+    },
+    async countConversations(userId) {
+      const row = await one('SELECT COUNT(*) AS n FROM conversations WHERE user_id = ?', [userId]);
+      return Number(row?.n || 0);
+    },
+    async countUserMessagesSince(userId, sinceIso) {
+      const row = await one(
+        `SELECT COUNT(*) AS n FROM messages m JOIN conversations c ON c.id = m.conversation_id
+          WHERE c.user_id = ? AND m.role = 'user' AND m.created_at >= ?`,
+        [userId, sinceIso]
+      );
+      return Number(row?.n || 0);
+    },
 
     async listConversations(userId) {
       const rows = await q(
@@ -169,6 +220,7 @@ export function createPostgresStore(connectionString, options = {}) {
       }));
     },
     getConversation: (id, userId) => one('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]),
+    getConversationById: (id) => one('SELECT * FROM conversations WHERE id = ?', [id]),
     async createConversation(userId, title) {
       const ts = nowIso();
       return one(
@@ -246,6 +298,124 @@ export function createPostgresStore(connectionString, options = {}) {
     async peekDailyCounter(key, day = new Date().toISOString().slice(0, 10)) {
       const row = await one('SELECT count FROM usage_counters WHERE day = ? AND key = ?', [day, key]);
       return Number(row?.count || 0);
+    },
+
+    /* -------------------------------------------------------- admin data */
+    async listUsers({ search = '', limit = 100 } = {}) {
+      const like = `%${String(search).trim().toLowerCase()}%`;
+      const rows = await q(
+        `SELECT u.id, u.email, u.name, u.created_at, u.is_admin, u.disabled, u.lang,
+                (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id) AS conversations,
+                (SELECT COUNT(*) FROM messages m JOIN conversations c2 ON c2.id = m.conversation_id
+                   WHERE c2.user_id = u.id) AS messages
+           FROM users u
+          WHERE lower(u.email) LIKE ? OR lower(u.name) LIKE ?
+          ORDER BY u.created_at DESC
+          LIMIT ?`,
+        [like, like, limit]
+      );
+      return rows.map((u) => ({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        createdAt: u.created_at,
+        lang: u.lang,
+        isAdmin: !!Number(u.is_admin),
+        disabled: !!Number(u.disabled),
+        conversations: Number(u.conversations || 0),
+        messages: Number(u.messages || 0),
+      }));
+    },
+    async setUserDisabled(id, disabled) {
+      await q('UPDATE users SET disabled = ? WHERE id = ?', [disabled ? 1 : 0, id]);
+      if (disabled) await q('DELETE FROM sessions WHERE user_id = ?', [id]);
+    },
+    async listAllConversations({ search = '', limit = 100 } = {}) {
+      const like = `%${String(search).trim().toLowerCase()}%`;
+      const rows = await q(
+        `SELECT c.id, c.title, c.updated_at, u.email, u.name,
+                (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
+           FROM conversations c JOIN users u ON u.id = c.user_id
+          WHERE lower(c.title) LIKE ? OR lower(u.email) LIKE ?
+          ORDER BY c.updated_at DESC
+          LIMIT ?`,
+        [like, like, limit]
+      );
+      return rows.map((c) => ({
+        id: c.id,
+        title: c.title,
+        updatedAt: c.updated_at,
+        email: c.email,
+        name: c.name,
+        messages: Number(c.message_count || 0),
+      }));
+    },
+    async adminStats() {
+      const one_ = async (sql, params = []) => (await one(sql, params)) || {};
+      const users = await one_('SELECT COUNT(*) AS n FROM users');
+      const convs = await one_('SELECT COUNT(*) AS n FROM conversations');
+      const msgs = await one_('SELECT COUNT(*) AS n FROM messages');
+      const signupsToday = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at::date = CURRENT_DATE");
+      const signupsWeek = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at >= now() - interval '7 days'");
+      const msgsToday = await one_(
+        "SELECT COUNT(*) AS n FROM messages WHERE role = 'user' AND created_at::date = CURRENT_DATE"
+      );
+      const activeWeek = await one_(
+        `SELECT COUNT(DISTINCT c.user_id) AS n FROM messages m
+           JOIN conversations c ON c.id = m.conversation_id
+          WHERE m.role = 'user' AND m.created_at >= now() - interval '7 days'`
+      );
+      const models = await q(
+        `SELECT COALESCE(model, 'unknown') AS model, COUNT(*) AS n
+           FROM messages WHERE role = 'assistant' AND model IS NOT NULL
+          GROUP BY model ORDER BY n DESC LIMIT 10`
+      );
+      const daily = await q(
+        `SELECT to_char(created_at::date, 'YYYY-MM-DD') AS day, COUNT(*) AS n
+           FROM messages WHERE role = 'user' AND created_at >= now() - interval '14 days'
+          GROUP BY day ORDER BY day`
+      );
+      return {
+        users: Number(users.n || 0),
+        conversations: Number(convs.n || 0),
+        messages: Number(msgs.n || 0),
+        signupsToday: Number(signupsToday.n || 0),
+        signupsWeek: Number(signupsWeek.n || 0),
+        messagesToday: Number(msgsToday.n || 0),
+        activeUsersWeek: Number(activeWeek.n || 0),
+        models: models.map((m) => ({ model: m.model, count: Number(m.n) })),
+        daily: daily.map((d) => ({ day: d.day, count: Number(d.n) })),
+      };
+    },
+    async getSettings() {
+      const rows = await q('SELECT key, value FROM site_settings');
+      const out = {};
+      for (const r of rows) out[r.key] = r.value;
+      return out;
+    },
+    async setSettings(patch) {
+      for (const [k, v] of Object.entries(patch)) {
+        await q(
+          'INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+          [k, String(v)]
+        );
+      }
+      return this.getSettings();
+    },
+    async logAdminLogin({ userId, email, ip }) {
+      await q('INSERT INTO admin_logins (id, user_id, email, ip, at) VALUES (?, ?, ?, ?, ?)', [
+        `adm_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`,
+        userId,
+        email,
+        ip || '',
+        nowIso(),
+      ]);
+    },
+    async listAdminLogins(limit = 50) {
+      return q('SELECT email, ip, at FROM admin_logins ORDER BY at DESC LIMIT ?', [limit]);
+    },
+    async setAdminByEmail(email, value = true) {
+      await q('UPDATE users SET is_admin = ? WHERE lower(email) = ?', [value ? 1 : 0, String(email).toLowerCase()]);
     },
   };
 }
