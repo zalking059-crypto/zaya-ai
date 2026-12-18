@@ -169,8 +169,11 @@ api.get(
     const from = fromDay ? zonedMidnightIso(fromDay) : null;
     const to = toDay ? new Date(new Date(zonedMidnightIso(toDay)).getTime() + 86_399_999).toISOString() : null;
 
+    const kindParam = String(req.query.kind || '');
+    const kind = ['page', 'login', 'signup'].includes(kindParam) ? kindParam : null;
+
     const [visits, stats] = await Promise.all([
-      store.listVisits({ search, from, to, limit: 300 }),
+      store.listVisits({ search, from, to, kind, limit: 300 }),
       store.visitStats({ dayStart: zonedDayStart(0), weekStart: zonedDayStart(-6) }),
     ]);
 
@@ -186,6 +189,10 @@ api.get(
         todaySignedIn: stats.todaySignedIn,
         week: stats.week,
         weekVisitors: stats.weekVisitors,
+        loginsToday: stats.loginsToday,
+        signupsToday: stats.signupsToday,
+        loginsWeek: stats.loginsWeek,
+        loginsTotal: stats.loginsTotal,
         hourly,
         timezone: CAIRO_TZ,
         day: zonedToday(),
