@@ -217,27 +217,7 @@ The app was built so growth changes configuration, not structure.
    second instance, and keep the admin panel on one instance or make its log writes
    append-only.
 
-## 10. Image generation
-
-Images are generated with Pollinations (`https://image.pollinations.ai/prompt/<prompt>`),
-which needs no key and no account. The user asks in plain language ("ارسم ..." /
-"generate an image of ...") or toggles the image button in the composer.
-
-- **One image per request**, maximum side 1024 px (`IMAGE_MODEL`, `IMAGE_BASE_URL`).
-- **10 images per user per day** (`MAX_IMAGES_PER_DAY`); the counter is per account,
-  not per process, and the admin panel shows it per user.
-- **Retry**: up to 3 attempts with a 5s then 8s pause when the provider answers 503
-  ("Classic API is at its limit"), then a clear "image service is busy" message.
-- **Storage**: the bytes are stored in the `images` table as base64 (SQLite or
-  Postgres) and served from `/api/images/:id` with an ownership check. Nothing
-  points at the provider, so an image survives restarts and never expires.
-- **Experimental**: the UI says so in the composer and in Settings, because the
-  free endpoint can stop or return an inaccurate picture.
-
-The text chat is untouched: a message only becomes an image request when the user
-asks for one explicitly (prefix match or the image button).
-
-## 11. Google sign-in
+## 10. Google sign-in
 
 `server/routes/google.js` implements the OAuth 2.0 authorization-code flow with
 `openid email profile` only. It is inert until two variables exist:
@@ -258,7 +238,7 @@ Redirect URI to register in Google Cloud: `<PUBLIC_URL>/auth/google/callback`.
 - Without the two variables, `/auth/google` answers 503 and the sign-in screen
   keeps the email/password form, so nobody is locked out.
 
-## 12. Known limits
+## 11. Known limits
 
 - SQLite is single-instance only; production runs on Postgres (Neon).
 - No email verification or password reset yet (no mail service is configured).
