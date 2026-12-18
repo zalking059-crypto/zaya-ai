@@ -270,6 +270,10 @@ async function submitAuth(e) {
     if (err.code === 'email_taken') el.authError.textContent = t(state.lang, 'auth.errEmailTaken');
     else if (err.code === 'invalid_credentials') el.authError.textContent = t(state.lang, 'auth.errCredentials');
     else if (err.code === 'validation') el.authError.textContent = t(state.lang, 'auth.errFields');
+    else if (err.code === 'account_disabled') el.authError.textContent = t(state.lang, 'auth.errDisabled');
+    else if (err.code === 'registration_closed') el.authError.textContent = t(state.lang, 'auth.errClosed');
+    else if (err.code === 'rate_limited' || err.status === 429)
+      el.authError.textContent = errorMessage('rate_limited', { retryAfter: err.retryAfter || 60 });
     else el.authError.textContent = t(state.lang, 'auth.errGeneric');
   } finally {
     el.authSubmit.disabled = false;
@@ -578,12 +582,45 @@ const ERROR_TEXT = {
   NO_KEY: 'err.NO_KEY',
   RATE_LIMIT: 'err.RATE_LIMIT',
   QUOTA: 'err.QUOTA',
+  QUOTA_DAY: 'err.QUOTA_DAY',
   AUTH: 'err.AUTH',
   TIMEOUT: 'err.TIMEOUT',
   NETWORK: 'err.NETWORK',
   PROVIDER: 'err.PROVIDER',
   SERVER: 'err.SERVER',
+  daily_limit: 'err.daily_limit',
+  conversation_full: 'err.conversation_full',
+  conversation_limit: 'err.conversation_limit',
 };
+
+/** Formats the Cairo clock time a quota window reopens. */
+function cairoTime(iso) {
+  try {
+    return new Intl.DateTimeFormat(state.lang === 'ar' ? 'ar-EG' : 'en-GB', {
+      timeZone: 'Africa/Cairo',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return '10:00';
+  }
+}
+
+/**
+ * One place that turns a server error code into a sentence a person can act on.
+ * Provider text never reaches this function, so nothing technical leaks through.
+ */
+function errorMessage(code, meta = {}) {
+  const lang = state.lang;
+  if (code === 'QUOTA_DAY') {
+    return t(lang, 'err.QUOTA_DAY').replace('{time}', meta.resetAt ? cairoTime(meta.resetAt) : '10:00');
+  }
+  if (code === 'rate_limited') {
+    const minutes = Math.max(1, Math.ceil((Number(meta.retryAfter) || 60) / 60));
+    return t(lang, 'err.rate_limited').replace('{mins}', String(minutes));
+  }
+  return t(lang, ERROR_TEXT[code] || 'err.PROVIDER');
+}
 
 async function sendMessage(rawText) {
   const text = String(rawText || '').trim();
@@ -635,7 +672,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
     });
   };
 
-  const finish = (status, code) => {
+  const finish = (status, code, meta = {}) => {
     if (finished) return;
     finished = true;
     if (frame) cancelAnimationFrame(frame);
@@ -653,7 +690,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
 
     if (status === 'stopped') addNotice(assistantWrap, t(state.lang, 'chat.stoppedNote'), 'notice-stopped');
     if (status === 'error') {
-      addNotice(assistantWrap, t(state.lang, ERROR_TEXT[code] || 'err.PROVIDER'), '');
+      addNotice(assistantWrap, errorMessage(code, meta), '');
     }
     scrollToBottom();
   };
@@ -677,14 +714,14 @@ async function runStream({ text = null, regenerate: flag = false }) {
         } else if (ev.type === 'done') {
           finish('complete');
         } else if (ev.type === 'error') {
-          finish('error', ev.code);
+          finish('error', ev.code, { resetAt: ev.resetAt, retryAfter: Math.ceil((ev.retryAfterMs || 0) / 1000) });
         }
       },
     });
     if (!finished) finish(acc ? 'complete' : 'error');
   } catch (err) {
     if (err?.name === 'AbortError') finish('stopped');
-    else finish('error', err?.code || 'PROVIDER');
+    else finish('error', err?.code || 'PROVIDER', { retryAfter: err?.retryAfter });
   } finally {
     state.streaming = false;
     state.controller = null;
@@ -981,6 +1018,65 @@ async function commitTitle() {
   }
 }
 
+/* ------------------------------------------------------------------ wake */
+/**
+ * Render's free instance sleeps when idle, so the first visit can wait for a
+ * cold start. The shell paints from the service worker cache instantly; this
+ * keeps a visible "waking up" state, pings a database-free endpoint, and gives
+ * up with a retry button instead of a blank page.
+ */
+async function wake() {
+  const node = document.getElementById('wake');
+  if (!node) return true;
+  const fill = document.getElementById('wake-fill');
+  const sub = document.getElementById('wake-sub');
+  const retry = document.getElementById('wake-retry');
+  const started = Date.now();
+  let percent = 8;
+
+  const tick = setInterval(() => {
+    percent = Math.min(92, percent + (percent < 45 ? 7 : percent < 70 ? 3 : 1));
+    if (fill) fill.style.width = `${percent}%`;
+    const waited = Math.round((Date.now() - started) / 1000);
+    if (sub && waited > 18) sub.textContent = t(state.lang, 'wake.slow');
+  }, 600);
+
+  const ping = async () => {
+    try {
+      const res = await fetch('/api/ping', { cache: 'no-store' });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const deadline = Date.now() + 90_000;
+  let awake = false;
+  while (Date.now() < deadline) {
+    if (await ping()) {
+      awake = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+
+  clearInterval(tick);
+
+  if (!awake) {
+    if (sub) sub.textContent = t(state.lang, 'wake.failed');
+    if (retry) {
+      retry.classList.remove('is-hidden');
+      retry.addEventListener('click', () => location.reload());
+    }
+    return false;
+  }
+
+  if (fill) fill.style.width = '100%';
+  node.classList.add('is-done');
+  setTimeout(() => node.remove(), 300);
+  return true;
+}
+
 /* ------------------------------------------------------------------ boot */
 async function boot() {
   setTheme(state.theme, { persist: false });
@@ -990,6 +1086,9 @@ async function boot() {
   wirePwa();
   registerSW();
   updateStreamingUI();
+
+  // Wait for the server before touching any API that needs the database.
+  if (!(await wake())) return;
 
   try {
     const cfg = await api.config();
