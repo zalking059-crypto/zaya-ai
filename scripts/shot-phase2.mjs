@@ -8,7 +8,7 @@ const report = [];
 const md5 = (b) => crypto.createHash('md5').update(b).digest('hex');
 
 async function open({ width, height }) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, extraHTTPHeaders: { 'x-zaya-nolog': '1' } });
   await context.addCookies([{ name: 'zaya_session', value: owner, domain: 'zaya-ai-bq3x.onrender.com', path: '/', httpOnly: true, secure: true, sameSite: 'Lax' }]);
   const page = await context.newPage();
   await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
