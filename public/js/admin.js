@@ -32,7 +32,6 @@ const STR = {
     'adm.joined': 'تاريخ التسجيل',
     'adm.convsCount': 'محادثات',
     'adm.msgsCount': 'رسائل',
-    'adm.imagesCount': 'صور',
     'adm.status': 'الحالة',
     'adm.actions': 'إجراءات',
     'adm.active': 'نشط',
@@ -88,7 +87,6 @@ const STR = {
     'adm.joined': 'Joined',
     'adm.convsCount': 'Chats',
     'adm.msgsCount': 'Messages',
-    'adm.imagesCount': 'Images',
     'adm.status': 'Status',
     'adm.actions': 'Actions',
     'adm.active': 'Active',
@@ -233,7 +231,7 @@ function renderUsers() {
   $('#user-table').innerHTML = `
     <thead><tr>
       <th>${esc(t('adm.email'))}</th><th>${esc(t('adm.name'))}</th><th>${esc(t('adm.joined'))}</th>
-      <th>${esc(t('adm.convsCount'))}</th><th>${esc(t('adm.msgsCount'))}</th><th>${esc(t('adm.imagesCount'))}</th>
+      <th>${esc(t('adm.convsCount'))}</th><th>${esc(t('adm.msgsCount'))}</th>
       <th>${esc(t('adm.status'))}</th><th>${esc(t('adm.actions'))}</th>
     </tr></thead>
     <tbody>${
@@ -245,7 +243,6 @@ function renderUsers() {
         <td>${esc(fmtDate(u.createdAt))}</td>
         <td>${u.conversations}</td>
         <td>${u.messages}</td>
-        <td>${u.images ?? 0}</td>
         <td><span class="tag ${u.disabled ? 'off' : 'on'}">${esc(u.disabled ? t('adm.disabled') : t('adm.active'))}</span></td>
         <td><div class="row-actions">
           ${
@@ -261,7 +258,7 @@ function renderUsers() {
         </div></td>
       </tr>`
         )
-        .join('') || `<tr><td colspan="8" class="muted">${esc(t('adm.empty'))}</td></tr>`
+        .join('') || `<tr><td colspan="7" class="muted">${esc(t('adm.empty'))}</td></tr>`
     }</tbody>`;
 }
 
