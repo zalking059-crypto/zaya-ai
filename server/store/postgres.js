@@ -141,19 +141,25 @@ export function createPostgresStore(connectionString, options = {}) {
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled INTEGER NOT NULL DEFAULT 0');
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_ack INTEGER NOT NULL DEFAULT 0');
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT');
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_users_google ON users(google_id)');
     },
     async close() {
       if (pool.end) await pool.end();
     },
 
-    async createUser({ email, name, passwordHash, lang = 'ar', theme = 'dark' }) {
+    async createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark' }) {
       const id = `usr_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
       const row = await one(
-        `INSERT INTO users (id, email, name, password_hash, lang, theme, system_prompt, privacy_ack, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?) RETURNING *`,
-        [id, String(email).trim().toLowerCase(), String(name).trim(), passwordHash, lang, theme, nowIso()]
+        `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, privacy_ack, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?) RETURNING *`,
+        [id, String(email).trim().toLowerCase(), String(name).trim(), passwordHash, googleId, lang, theme, nowIso()]
       );
       return row;
+    },
+    getUserByGoogleId: (googleId) => (googleId ? one('SELECT * FROM users WHERE google_id = ?', [String(googleId)]) : null),
+    async linkGoogleAccount(userId, googleId) {
+      return one('UPDATE users SET google_id = ? WHERE id = ? RETURNING *', [String(googleId), userId]);
     },
     getUserByEmail: (email) => one('SELECT * FROM users WHERE email = ?', [String(email || '').trim().toLowerCase()]),
     getUserById: (id) => one('SELECT * FROM users WHERE id = ?', [id]),
