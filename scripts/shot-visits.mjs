@@ -17,7 +17,7 @@ const browser = await chromium.launch({
 });
 
 async function newPage({ width = 1440, height = 980, lang = 'ar', theme = 'dark' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, extraHTTPHeaders: { 'x-zaya-nolog': '1' } });
   if (process.env.SESSION_FILE) {
     const token = fs.readFileSync(process.env.SESSION_FILE, 'utf8').trim();
     await context.addCookies([
