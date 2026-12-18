@@ -194,8 +194,18 @@ function renderProviderChip() {
   el.chip.hidden = false;
   el.chip.classList.toggle('chip-demo', !!p.demo);
   el.chip.classList.toggle('chip-live', !p.demo);
-  el.chipText.textContent = p.demo ? t(state.lang, 'chat.demoBadge') : `${labelFor(p.name)} · ${shortModel(p.model)}`;
-  el.chip.title = p.demo ? t(state.lang, 'chat.demoTitle') : `${p.name} · ${p.model}`;
+  const unconfigured = p.name === 'unconfigured';
+  el.chipText.textContent = unconfigured
+    ? t(state.lang, 'chat.noProvider')
+    : p.demo
+      ? t(state.lang, 'chat.demoBadge')
+      : `${labelFor(p.name)} · ${shortModel(p.model)}`;
+  el.chip.title = unconfigured
+    ? t(state.lang, 'chat.noProviderTitle')
+    : p.demo
+      ? t(state.lang, 'chat.demoTitle')
+      : `${p.name} · ${p.model}`;
+  el.chip.classList.toggle('chip-demo', !!p.demo || unconfigured);
   updateHint();
 }
 
