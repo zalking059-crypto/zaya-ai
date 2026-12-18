@@ -3,6 +3,7 @@ import { getStore } from '../store/index.js';
 import { hashPassword, verifyPassword, issueSession, clearSession, requireAuth, publicUser, COOKIE_NAME } from '../auth.js';
 import { hit, block, blockedFor, reset as resetLimit, WINDOWS } from '../ratelimit.js';
 import { validEmail, normalizeEmail, passwordProblem, PASSWORD_HINT } from '../validate.js';
+import { logAccessEvent } from '../visits.js';
 
 const router = express.Router();
 
@@ -76,6 +77,7 @@ router.post(
       lang: LANGS.includes(lang) ? lang : 'ar',
     });
     await issueSession(res, user.id);
+    logAccessEvent(req, { user, kind: 'signup', path: '/register' });
     res.status(201).json({ user: publicUser(user) });
   })
 );
@@ -130,6 +132,7 @@ router.post(
     if (previous) await store.deleteSession(previous);
 
     await issueSession(res, user.id);
+    logAccessEvent(req, { user, kind: 'login', path: '/login' });
     if (user.is_admin) {
       await store.logAdminLogin({ userId: user.id, email: user.email, ip });
     }
