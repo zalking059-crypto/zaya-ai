@@ -575,6 +575,7 @@ function createStreamingAssistant() {
 }
 
 const ERROR_TEXT = {
+  NO_KEY: 'err.NO_KEY',
   RATE_LIMIT: 'err.RATE_LIMIT',
   QUOTA: 'err.QUOTA',
   AUTH: 'err.AUTH',
