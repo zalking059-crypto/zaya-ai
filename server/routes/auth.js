@@ -1,6 +1,6 @@
 import express from 'express';
 import { getStore } from '../store/index.js';
-import { hashPassword, verifyPassword, issueSession, clearSession, requireAuth, publicUser, COOKIE_NAME } from '../auth.js';
+import { hashPassword, verifyPassword, needsRehash, issueSession, clearSession, requireAuth, publicUser, COOKIE_NAME } from '../auth.js';
 import { hit, block, blockedFor, reset as resetLimit, WINDOWS } from '../ratelimit.js';
 import { validEmail, normalizeEmail, passwordProblem, PASSWORD_HINT } from '../validate.js';
 import { logAccessEvent } from '../visits.js';
@@ -134,6 +134,12 @@ router.post(
 
     resetLimit(`login:fail:${email}:${ip}`);
     resetLimit(lockKey);
+
+    // Silent upgrade: an account created under the old cost is re-hashed with
+    // the current one the first time it signs in. Never blocks the response.
+    if (needsRehash(user.password_hash)) {
+      store.setPasswordHash(user.id, hashPassword(password)).catch(() => {});
+    }
 
     // Rotate the session on sign-in (no session fixation): drop any old cookie.
     const previous = req.cookies?.[COOKIE_NAME];
