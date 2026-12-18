@@ -937,10 +937,36 @@ function wirePwa() {
 function openSidebar() {
   el.sidebar.classList.add('is-open');
   el.scrim.classList.add('is-open');
+  document.body.classList.add('drawer-open');
 }
 function closeSidebar() {
   el.sidebar.classList.remove('is-open');
   el.scrim.classList.remove('is-open');
+  document.body.classList.remove('drawer-open');
+}
+
+/**
+ * Mobile keyboard: the visual viewport is the only honest height when the
+ * on-screen keyboard is open. Keeping the app pinned to it stops the composer
+ * from sliding under the keyboard (iOS Safari) and stops the page from
+ * scrolling behind it.
+ */
+function wireViewportHeight() {
+  const root = document.documentElement;
+  const apply = () => {
+    const vv = window.visualViewport;
+    const height = vv ? Math.round(vv.height) : window.innerHeight;
+    root.style.setProperty('--app-h', `${height}px`);
+    const keyboard = vv ? window.innerHeight - vv.height > 120 : false;
+    document.body.classList.toggle('kb-open', keyboard);
+  };
+  apply();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', apply);
+    window.visualViewport.addEventListener('scroll', apply);
+  }
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', () => setTimeout(apply, 250));
 }
 
 /* ----------------------------------------------------------------- events */
@@ -995,6 +1021,17 @@ function wireEvents() {
   el.modal.addEventListener('click', (e) => {
     if (e.target === el.modal) closeSettings();
   });
+
+  // drawer: outside tap and Esc close it
+  el.scrim.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (el.sidebar.classList.contains('is-open')) {
+      e.preventDefault();
+      closeSidebar();
+    }
+  });
+  wireViewportHeight();
   $$('[data-set-lang]').forEach((b) =>
     b.addEventListener('click', () => {
       setLang(b.dataset.setLang);
