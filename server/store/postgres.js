@@ -115,7 +115,11 @@ export function createPostgresStore(connectionString, options = {}) {
     options.client ||
     new pg.Pool({
       connectionString,
-      ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? false : { rejectUnauthorized: false },
+      // TLS with full certificate verification against Node's root CAs.
+      // PG_NO_VERIFY=1 is the escape hatch for a provider with a private CA.
+      ssl: /localhost|127\.0\.0\.1/.test(connectionString)
+        ? false
+        : { rejectUnauthorized: process.env.PG_NO_VERIFY !== '1' },
       // Small pool on purpose: Neon's pooler already multiplexes, and the free
       // tier caps connections per branch. Raise PG_POOL_MAX when the plan does.
       max: Number(process.env.PG_POOL_MAX || 5),
@@ -179,6 +183,9 @@ export function createPostgresStore(connectionString, options = {}) {
         ...keys.map((k) => patch[k]),
         id,
       ]);
+    },
+    async setPasswordHash(id, hash) {
+      await q('UPDATE users SET password_hash = ? WHERE id = ?', [String(hash), id]);
     },
     async deleteUser(id) {
       await q('DELETE FROM users WHERE id = ?', [id]);
