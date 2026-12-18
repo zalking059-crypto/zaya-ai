@@ -75,6 +75,23 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_admin_logins_at ON admin_logins(at DESC);
 
+  CREATE TABLE IF NOT EXISTS images (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id TEXT,
+    message_id      TEXT,
+    prompt          TEXT NOT NULL,
+    mime            TEXT NOT NULL,
+    width           INTEGER NOT NULL,
+    height          INTEGER NOT NULL,
+    bytes           TEXT NOT NULL,
+    byte_size       INTEGER NOT NULL,
+    created_at      TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_images_user_created ON images(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_images_conv ON images(conversation_id);
+
   CREATE TABLE IF NOT EXISTS site_settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -154,6 +171,32 @@ export const publicUser = (u) => ({
 
 /* ------------------------------------------------------------ admin data */
 
+/* ---------------------------------------------------------------- images */
+
+export function addImage({ userId, conversationId = null, messageId = null, prompt, mime, width, height, buffer }) {
+  const id = `img_${crypto.randomBytes(9).toString('base64url')}`;
+  const bytes = Buffer.from(buffer).toString('base64');
+  db.prepare(
+    `INSERT INTO images (id, user_id, conversation_id, message_id, prompt, mime, width, height, bytes, byte_size, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, userId, conversationId, messageId, prompt, mime, width, height, bytes, Buffer.from(buffer).length, nowIso());
+  return { id, mime, width, height, byteSize: Buffer.from(buffer).length, createdAt: nowIso() };
+}
+
+export function getImage(id) {
+  return db.prepare('SELECT * FROM images WHERE id = ?').get(id) || null;
+}
+
+export function countImagesSince(userId, sinceIso) {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM images WHERE user_id = ? AND created_at >= ?').get(userId, sinceIso);
+  return Number(row?.n || 0);
+}
+
+export function countImages() {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM images').get();
+  return Number(row?.n || 0);
+}
+
 export function listUsers({ search = '', limit = 100 } = {}) {
   const like = `%${String(search).trim().toLowerCase()}%`;
   const rows = db
@@ -161,7 +204,8 @@ export function listUsers({ search = '', limit = 100 } = {}) {
       `SELECT u.id, u.email, u.name, u.created_at, u.is_admin, u.disabled, u.lang,
               (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id) AS conversations,
               (SELECT COUNT(*) FROM messages m JOIN conversations c2 ON c2.id = m.conversation_id
-                 WHERE c2.user_id = u.id) AS messages
+                 WHERE c2.user_id = u.id) AS messages,
+              (SELECT COUNT(*) FROM images i WHERE i.user_id = u.id) AS images
          FROM users u
         WHERE lower(u.email) LIKE ? OR lower(u.name) LIKE ?
         ORDER BY u.created_at DESC
@@ -178,6 +222,7 @@ export function listUsers({ search = '', limit = 100 } = {}) {
     disabled: !!u.disabled,
     conversations: Number(u.conversations || 0),
     messages: Number(u.messages || 0),
+    images: Number(u.images || 0),
   }));
 }
 
