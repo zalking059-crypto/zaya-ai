@@ -116,8 +116,8 @@ tr.is-deleted td:first-child { opacity: 1; }
 }
 
 /* --------------------------------------------------------------- visits */
-#visit-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 1100px) { #visit-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+#visit-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { #visit-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { #visit-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .adm-toolbar-visits { gap: 10px; }
 .adm-date {
