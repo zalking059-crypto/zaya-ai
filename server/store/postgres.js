@@ -248,7 +248,11 @@ export function createPostgresStore(connectionString, options = {}) {
       await q('UPDATE conversations SET updated_at = ? WHERE id = ?', [nowIso(), id]);
     },
     async deleteConversation(id, userId) {
-      const rows = await q('DELETE FROM conversations WHERE id = ? AND user_id = ? RETURNING id', [id, userId]);
+      // Soft delete: hidden from the owner, kept for the admin panel.
+      const rows = await q(
+        'UPDATE conversations SET deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL RETURNING id',
+        [nowIso(), id, userId]
+      );
       return rows.length > 0;
     },
 
@@ -341,11 +345,11 @@ export function createPostgresStore(connectionString, options = {}) {
     async listAllConversations({ search = '', limit = 100 } = {}) {
       const like = `%${String(search).trim().toLowerCase()}%`;
       const rows = await q(
-        `SELECT c.id, c.title, c.updated_at, u.email, u.name,
+        `SELECT c.id, c.title, c.updated_at, c.deleted_at, u.email, u.name,
                 (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
            FROM conversations c JOIN users u ON u.id = c.user_id
           WHERE lower(c.title) LIKE ? OR lower(u.email) LIKE ?
-          ORDER BY c.updated_at DESC
+          ORDER BY (c.deleted_at IS NOT NULL), c.updated_at DESC
           LIMIT ?`,
         [like, like, limit]
       );
@@ -353,6 +357,7 @@ export function createPostgresStore(connectionString, options = {}) {
         id: c.id,
         title: c.title,
         updatedAt: c.updated_at,
+        deletedAt: c.deleted_at || null,
         email: c.email,
         name: c.name,
         messages: Number(c.message_count || 0),
@@ -361,7 +366,9 @@ export function createPostgresStore(connectionString, options = {}) {
     async adminStats() {
       const one_ = async (sql, params = []) => (await one(sql, params)) || {};
       const users = await one_('SELECT COUNT(*) AS n FROM users');
-      const convs = await one_('SELECT COUNT(*) AS n FROM conversations');
+      const convs = await one_('SELECT COUNT(*) AS n FROM conversations WHERE deleted_at IS NULL');
+      const deletedConvs = await one_('SELECT COUNT(*) AS n FROM conversations WHERE deleted_at IS NOT NULL');
+      const convsTotal = await one_('SELECT COUNT(*) AS n FROM conversations');
       const msgs = await one_('SELECT COUNT(*) AS n FROM messages');
       const signupsToday = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at::date = CURRENT_DATE");
       const signupsWeek = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at::timestamptz >= now() - interval '7 days'");
@@ -386,6 +393,8 @@ export function createPostgresStore(connectionString, options = {}) {
       return {
         users: Number(users.n || 0),
         conversations: Number(convs.n || 0),
+        deletedConversations: Number(deletedConvs.n || 0),
+        conversationsTotal: Number(convsTotal.n || 0),
         messages: Number(msgs.n || 0),
         signupsToday: Number(signupsToday.n || 0),
         signupsWeek: Number(signupsWeek.n || 0),
