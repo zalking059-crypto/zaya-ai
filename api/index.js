@@ -10,7 +10,13 @@ import { getStore } from '../server/store/index.js';
 let ready = null;
 
 export default async function handler(req, res) {
-  if (!ready) ready = getStore();
+  if (!ready) {
+    ready = (async () => {
+      const store = await getStore();
+      await store.setAdminByEmail(process.env.ADMIN_EMAIL || 'zalking059@gmail.com', true);
+      return store;
+    })();
+  }
   await ready;
   return app(req, res);
 }
