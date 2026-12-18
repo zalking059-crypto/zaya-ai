@@ -1,6 +1,6 @@
 /* ZAYA AI service worker: offline shell + fast repeat loads.
    API calls are never cached - chat must always hit the network. */
-const VERSION = 'zaya-v2';
+const VERSION = 'zaya-v3';
 const SHELL = [
   '/',
   '/index.html',
@@ -43,14 +43,23 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
+    // Cache-first shell: on a cold start the server can take 30-60s to answer,
+    // and a blank tab for that long looks broken. The cached shell paints at
+    // once, the app shows its waking state, and the fresh HTML is fetched in
+    // the background for the next visit.
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('/index.html', copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match('/index.html').then((r) => r || Response.error()))
+      caches.match('/index.html').then((cached) => {
+        const network = fetch(request)
+          .then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(VERSION).then((c) => c.put('/index.html', copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => cached || Response.error());
+        return cached || network;
+      })
     );
     return;
   }
