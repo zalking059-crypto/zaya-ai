@@ -10,6 +10,7 @@ import { requireAuth } from '../auth.js';
 import { getStore } from '../store/index.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
 import { dailyResetInfo, isDailyQuota } from '../quota.js';
+import { generateImage, imageConfig } from '../providers/images.js';
 
 const router = express.Router();
 const provider = resolveProvider();
@@ -154,6 +155,107 @@ function describeFailure(err) {
   return { code };
 }
 
+/* ------------------------------------------------------------ image mode */
+
+/** Explicit asks only: the text chat must not be turned into images by accident. */
+const IMAGE_PREFIX_RE =
+  /^\s*(?:\/image|ارسم(?:\s+لي)?|ارسملي|صم[ّ]?م|اعمل(?:\s+لي)?\s+صورة|ول[ّ]?د\s+صورة|تخيّل|تخيل|generate\s+an?\s+image(?:\s+of)?|create\s+an?\s+image(?:\s+of)?|draw(?:\s+me)?|paint|make\s+an?\s+image(?:\s+of)?)\s*[:\-–]?\s*/i;
+
+function wantsImage(body, text) {
+  if (body?.intent === 'image') return true;
+  if (!text || text.length > 600) return false;
+  return IMAGE_PREFIX_RE.test(text);
+}
+
+function imagePromptFrom(text) {
+  const cleaned = String(text || '').replace(IMAGE_PREFIX_RE, '').trim();
+  return (cleaned || String(text || '').trim()).slice(0, 500);
+}
+
+/**
+ * Image request: one image per request, stored in the database (not a provider
+ * link), streamed back as markdown so it renders inside the conversation.
+ */
+async function handleImageRequest({ req, res, store, conv, userText }) {
+  const cfg = imageConfig();
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const used = await store.countImagesSince(req.user.id, since);
+  if (used >= cfg.dailyLimit) {
+    return res.status(429).json({
+      error: 'image_daily_limit',
+      message: `Daily image limit reached (${cfg.dailyLimit}). It resets within 24 hours.`,
+      limit: cfg.dailyLimit,
+    });
+  }
+
+  const prompt = imagePromptFrom(userText);
+  if (!prompt) return res.status(400).json({ error: 'validation', message: 'Describe the image you want.' });
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  if (!conv) conv = await store.createConversation(req.user.id, titleFrom(userText));
+  const userMsg = await store.addMessage(conv.id, { role: 'user', content: userText });
+  const all = await store.listMessages(conv.id);
+  if (all.filter((m) => m.role === 'user').length === 1) {
+    await store.renameConversation(conv.id, req.user.id, titleFrom(userText));
+    conv = await store.getConversation(conv.id, req.user.id);
+  }
+  sse(res, { type: 'user', message: { id: userMsg.id, role: 'user', content: userText } });
+
+  const assistantRow = await store.addMessage(conv.id, {
+    role: 'assistant',
+    content: '',
+    status: 'streaming',
+    provider: 'pollinations',
+    model: cfg.model,
+  });
+  sse(res, {
+    type: 'start',
+    conversation: { id: conv.id, title: conv.title },
+    message: { id: assistantRow.id, role: 'assistant', content: '' },
+    provider: providerStatus(provider),
+    image: { enabled: true, model: cfg.model, dailyLimit: cfg.dailyLimit },
+  });
+
+  try {
+    const image = await generateImage(prompt, { size: cfg.maxSide });
+    const saved = await store.addImage({
+      userId: req.user.id,
+      conversationId: conv.id,
+      messageId: assistantRow.id,
+      prompt,
+      mime: image.mime,
+      width: image.width,
+      height: image.height,
+      buffer: image.buffer,
+    });
+    const alt = prompt.replace(/[[\]]/g, ' ').slice(0, 120);
+    const markdown = `![${alt}](/api/images/${saved.id})`;
+    await store.updateMessage(assistantRow.id, { content: markdown, status: 'complete' });
+    await store.touchConversation(conv.id);
+    sse(res, { type: 'delta', text: markdown });
+    sse(res, {
+      type: 'done',
+      message: { id: assistantRow.id, content: markdown, status: 'complete' },
+      model: cfg.model,
+    });
+  } catch (err) {
+    if (!res.writableEnded && !res.destroyed) {
+      const code = err?.code === 'IMAGE_FAILED' ? 'IMAGE_FAILED' : 'IMAGE_BUSY';
+      console.error(`[zaya] image failed code=${code} status=${err?.status || '-'}`);
+      await store.updateMessage(assistantRow.id, { content: '', status: 'error' });
+      sse(res, { type: 'error', code });
+    }
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
+}
+
 router.post('/chat', requireAuth, async (req, res) => {
   const { conversationId, content, regenerate } = req.body || {};
 
@@ -191,6 +293,11 @@ router.post('/chat', requireAuth, async (req, res) => {
         conv = await store.getConversation(conversationId, req.user.id);
         if (!conv) return res.status(404).json({ error: 'not_found' });
       }
+    }
+
+    /* ------------------------------------------------ 1a. image mode */
+    if (!regenerate && wantsImage(req.body, userText)) {
+      return await handleImageRequest({ req, res, store, conv, userText });
     }
 
     /* -------------------------------------------------- 1b. caps */
