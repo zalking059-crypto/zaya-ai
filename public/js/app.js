@@ -829,6 +829,7 @@ async function saveSettings() {
     el.userAvatar.textContent = initialOf(user.name);
     $('#save-state').textContent = t(state.lang, 'settings.saved');
     setTimeout(() => ($('#save-state').textContent = ''), 1800);
+    toast(t(state.lang, 'settings.saved'), 'ok');
     await loadConversations();
   } catch {
     toast(t(state.lang, 'common.error'), 'err');
