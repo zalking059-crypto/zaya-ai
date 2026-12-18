@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const BASE = process.env.BASE_URL || 'http://localhost:4173';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const page = await browser.newPage();
+page.on('console', (m) => console.log('console:', m.type(), m.text().slice(0, 160)));
+page.on('pageerror', (e) => console.log('pageerror:', String(e).slice(0, 200)));
+page.on('requestfailed', (r) => console.log('failed:', r.url(), r.failure()?.errorText));
+page.on('request', (r) => { if (r.url().includes('/api/')) console.log('api:', r.method(), r.url()); });
+await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(6000);
+console.log('wake overlay present:', await page.locator('#wake').count());
+console.log('auth visible:', await page.locator('#auth-view').isVisible().catch(() => 'n/a'));
+await page.screenshot({ path: '/downloads/debug-boot.png' });
+await browser.close();
