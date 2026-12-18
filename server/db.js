@@ -100,6 +100,7 @@ db.exec(`
     country    TEXT,
     referrer   TEXT,
     user_id    TEXT,
+    kind       TEXT NOT NULL DEFAULT 'page',
     visitor    TEXT NOT NULL
   );
 
@@ -120,6 +121,12 @@ if (!userColumns.includes('disabled')) {
 }
 if (!userColumns.includes('google_id')) {
   db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
+}
+
+/* Visits: add the kind column for databases created before it existed. */
+const visitCols = db.prepare('PRAGMA table_info(visits)').all().map((c) => c.name);
+if (visitCols.length && !visitCols.includes('kind')) {
+  db.exec("ALTER TABLE visits ADD COLUMN kind TEXT NOT NULL DEFAULT 'page'");
 }
 
 /* Image generation was removed: drop its table and stored bytes if present. */
@@ -568,12 +575,26 @@ export function deleteMessagesFrom(conversationId, seq) {
 
 export function logVisit(v) {
   db.prepare(
-    `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, visitor)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(v.id, v.at, v.path, v.ip, v.userAgent, v.device, v.browser, v.os, v.country, v.referrer, v.userId, v.visitor);
+    `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, kind, visitor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    v.id,
+    v.at,
+    v.path,
+    v.ip,
+    v.userAgent,
+    v.device,
+    v.browser,
+    v.os,
+    v.country,
+    v.referrer,
+    v.userId,
+    v.kind || 'page',
+    v.visitor
+  );
 }
 
-export function listVisits({ search = '', from = null, to = null, limit = 300 } = {}) {
+export function listVisits({ search = '', from = null, to = null, kind = null, limit = 300 } = {}) {
   const where = [];
   const params = [];
   if (from) {
@@ -583,6 +604,10 @@ export function listVisits({ search = '', from = null, to = null, limit = 300 } 
   if (to) {
     where.push('v.at <= ?');
     params.push(to);
+  }
+  if (kind) {
+    where.push('v.kind = ?');
+    params.push(kind);
   }
   if (search) {
     const like = `%${search}%`;
@@ -608,6 +633,7 @@ export function listVisits({ search = '', from = null, to = null, limit = 300 } 
     os: r.os || '',
     country: r.country || '',
     referrer: r.referrer || '',
+    kind: r.kind || 'page',
     email: r.email || null,
     visitor: r.visitor,
   }));
@@ -615,14 +641,24 @@ export function listVisits({ search = '', from = null, to = null, limit = 300 } 
 
 export function visitStats({ dayStart, weekStart }) {
   const one = (sql, params = []) => db.prepare(sql).get(...params) || {};
-  const total = one('SELECT COUNT(*) AS n FROM visits');
+  const total = one("SELECT COUNT(*) AS n FROM visits WHERE kind = 'page'");
   const today = one(
-    'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ?',
+    "SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ? AND kind = 'page'",
     [dayStart]
   );
-  const week = one('SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ?', [weekStart]);
+  const week = one(
+    "SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ? AND kind = 'page'",
+    [weekStart]
+  );
+  const loginsToday = one(
+    "SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind IN ('login','signup')",
+    [dayStart]
+  );
+  const signupsToday = one("SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind = 'signup'", [dayStart]);
+  const loginsWeek = one("SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind IN ('login','signup')", [weekStart]);
+  const loginsTotal = one("SELECT COUNT(*) AS n FROM visits WHERE kind IN ('login','signup')");
   const todayRows = db
-    .prepare('SELECT at FROM visits WHERE at >= ? ORDER BY at LIMIT 20000')
+    .prepare("SELECT at FROM visits WHERE at >= ? AND kind = 'page' ORDER BY at LIMIT 20000")
     .all(dayStart);
   return {
     total: Number(total.n || 0),
@@ -631,6 +667,10 @@ export function visitStats({ dayStart, weekStart }) {
     todaySignedIn: Number(today.s || 0),
     week: Number(week.n || 0),
     weekVisitors: Number(week.u || 0),
+    loginsToday: Number(loginsToday.n || 0),
+    signupsToday: Number(signupsToday.n || 0),
+    loginsWeek: Number(loginsWeek.n || 0),
+    loginsTotal: Number(loginsTotal.n || 0),
     todayTimes: todayRows.map((r) => r.at),
   };
 }
