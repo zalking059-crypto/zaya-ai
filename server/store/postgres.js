@@ -217,7 +217,7 @@ export function createPostgresStore(connectionString, options = {}) {
         `SELECT c.id, c.title, c.created_at, c.updated_at,
                 (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
            FROM conversations c
-          WHERE c.user_id = ?
+          WHERE c.user_id = ? AND c.deleted_at IS NULL
           ORDER BY c.updated_at DESC`,
         [userId]
       );
@@ -229,7 +229,8 @@ export function createPostgresStore(connectionString, options = {}) {
         messageCount: Number(c.message_count || 0),
       }));
     },
-    getConversation: (id, userId) => one('SELECT * FROM conversations WHERE id = ? AND user_id = ?', [id, userId]),
+    getConversation: (id, userId) =>
+      one('SELECT * FROM conversations WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [id, userId]),
     getConversationById: (id) => one('SELECT * FROM conversations WHERE id = ?', [id]),
     async createConversation(userId, title) {
       const ts = nowIso();
