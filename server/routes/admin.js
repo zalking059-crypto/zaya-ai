@@ -35,7 +35,9 @@ function adminRateLimited(userId) {
   return hits.length > 60;
 }
 
-router.get('/admin', requireAdmin, (_req, res) => {
+// /admin, /admin/ and the raw file name all go through the same gate, so the
+// panel cannot be fetched as a static file by someone who is not an admin.
+router.get(['/admin', '/admin/', '/admin.html'], requireAdmin, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
 });
