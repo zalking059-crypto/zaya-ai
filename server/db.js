@@ -42,7 +42,8 @@ db.exec(`
     user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title      TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
   );
 
   CREATE TABLE IF NOT EXISTS messages (
@@ -105,6 +106,12 @@ if (!userColumns.includes('google_id')) {
 
 /* Image generation was removed: drop its table and stored bytes if present. */
 db.exec('DROP TABLE IF EXISTS images');
+
+/* Soft delete: a deleted conversation stays in the database for the admin. */
+const convColumns = db.prepare('PRAGMA table_info(conversations)').all().map((c) => c.name);
+if (!convColumns.includes('deleted_at')) {
+  db.exec('ALTER TABLE conversations ADD COLUMN deleted_at TEXT');
+}
 
 export const nowIso = () => new Date().toISOString();
 
@@ -217,11 +224,11 @@ export function listAllConversations({ search = '', limit = 100 } = {}) {
   const like = `%${String(search).trim().toLowerCase()}%`;
   const rows = db
     .prepare(
-      `SELECT c.id, c.title, c.updated_at, u.email, u.name,
+      `SELECT c.id, c.title, c.updated_at, c.deleted_at, u.email, u.name,
               (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
          FROM conversations c JOIN users u ON u.id = c.user_id
         WHERE lower(c.title) LIKE ? OR lower(u.email) LIKE ?
-        ORDER BY c.updated_at DESC
+        ORDER BY (c.deleted_at IS NOT NULL), c.updated_at DESC
         LIMIT ?`
     )
     .all(like, like, limit);
@@ -229,6 +236,7 @@ export function listAllConversations({ search = '', limit = 100 } = {}) {
     id: c.id,
     title: c.title,
     updatedAt: c.updated_at,
+    deletedAt: c.deleted_at || null,
     email: c.email,
     name: c.name,
     messages: Number(c.message_count || 0),
@@ -238,7 +246,9 @@ export function listAllConversations({ search = '', limit = 100 } = {}) {
 export function adminStats() {
   const q = (sql) => db.prepare(sql).get();
   const users = q('SELECT COUNT(*) AS n FROM users');
-  const convs = q('SELECT COUNT(*) AS n FROM conversations');
+  const convs = q('SELECT COUNT(*) AS n FROM conversations WHERE deleted_at IS NULL');
+  const deletedConvs = q('SELECT COUNT(*) AS n FROM conversations WHERE deleted_at IS NOT NULL');
+  const convsTotal = q('SELECT COUNT(*) AS n FROM conversations');
   const msgs = q('SELECT COUNT(*) AS n FROM messages');
   const signupsToday = q(
     "SELECT COUNT(*) AS n FROM users WHERE date(created_at) = date('now')"
@@ -271,6 +281,8 @@ export function adminStats() {
   return {
     users: Number(users.n),
     conversations: Number(convs.n),
+    deletedConversations: Number(deletedConvs.n),
+    conversationsTotal: Number(convsTotal.n),
     messages: Number(msgs.n),
     signupsToday: Number(signupsToday.n),
     signupsWeek: Number(signupsWeek.n),
@@ -402,7 +414,7 @@ export function listConversations(userId) {
       `SELECT c.id, c.title, c.created_at, c.updated_at,
               (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
          FROM conversations c
-        WHERE c.user_id = ?
+        WHERE c.user_id = ? AND c.deleted_at IS NULL
         ORDER BY c.updated_at DESC`
     )
     .all(userId)
@@ -416,7 +428,9 @@ export function listConversations(userId) {
 }
 
 export const getConversation = (id, userId) =>
-  db.prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ?').get(id, userId);
+  db
+    .prepare('SELECT * FROM conversations WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+    .get(id, userId);
 
 export function createConversation(userId, title) {
   const ts = nowIso();
@@ -445,8 +459,14 @@ export function touchConversation(id) {
   db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(nowIso(), id);
 }
 
+/**
+ * Soft delete: the conversation disappears for its owner, while the row and its
+ * messages stay so the admin panel can still review it.
+ */
 export function deleteConversation(id, userId) {
-  const res = db.prepare('DELETE FROM conversations WHERE id = ? AND user_id = ?').run(id, userId);
+  const res = db
+    .prepare('UPDATE conversations SET deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+    .run(nowIso(), id, userId);
   return res.changes > 0;
 }
 
