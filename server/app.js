@@ -7,7 +7,6 @@ import authRoutes from './routes/auth.js';
 import conversationRoutes from './routes/conversations.js';
 import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
-import imageRoutes from './routes/images.js';
 import googleRoutes, { googleStatus } from './routes/google.js';
 
 const app = express();
@@ -105,7 +104,6 @@ app.use(attachUser);
 app.use('/api', authRoutes);
 app.use('/api', conversationRoutes);
 app.use('/api', chatRoutes);
-app.use('/api', imageRoutes);
 app.use(googleRoutes);
 app.use(adminRoutes);
 
