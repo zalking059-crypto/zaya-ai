@@ -324,6 +324,7 @@ async function submitAuth(e) {
 
 async function enterApp(user) {
   state.user = user;
+  document.getElementById('admin-link')?.classList.toggle('is-hidden', !user.isAdmin);
   el.authView.classList.add('is-hidden');
   el.shell.classList.remove('is-hidden');
   el.userName.textContent = user.name;
