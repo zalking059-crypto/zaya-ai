@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZAYA AI — Your Ideas. Your Intelligence.</title>
+<meta name="description" content="ZAYA AI — a bilingual (Arabic / English) AI assistant. Your Ideas. Your Intelligence.">
+<meta name="theme-color" content="#101827" id="meta-theme">
+<meta name="color-scheme" content="dark light">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/assets/icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ZAYA AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hljs.css">
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.7 8.7 0 1 0 10.7 10.7z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-2.8-1.6L14 2.3h-4l-.3 2.5A7.7 7.7 0 0 0 6.9 6.4l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 2.8 1.6l.3 2.5h4l.3-2.5a7.7 7.7 0 0 0 2.8-1.6l2.3.9 2-3.4z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3.5 7h17M3.5 12h17M3.5 17h17"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12h14M12.5 5.5 19 12l-6.5 6.5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 5.6A2.6 2.6 0 0 0 12.4 3H6.6A2.6 2.6 0 0 0 4 5.6v5.8A2.6 2.6 0 0 0 6.6 14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.2 4.4v4.4h-4.4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2A1.8 1.8 0 0 0 9.2 21h5.6a1.8 1.8 0 0 0 1.8-1.8L17.5 7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.4 2.3 3.6 5.3 3.6 8.6s-1.2 6.3-3.6 8.6c-2.4-2.3-3.6-5.3-3.6-8.6S9.6 5.7 12 3.4z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.2 13.7 9l5.8 1.7-5.8 1.7L12 18.2l-1.7-5.8L4.5 10.7 10.3 9z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5M7.8 10.8 12 15l4.2-4.2M4.5 19.5h15"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6.5a2 2 0 0 0 2-2v-2.5"/><path d="M9.5 12H21M17.5 8.5 21 12l-3.5 3.5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.6a7.9 7.9 0 0 1-8 7.6 9 9 0 0 1-2.9-.5L4.5 20.5l1.4-4.2a7.3 7.3 0 0 1-1.9-4.7 7.9 7.9 0 0 1 8-7.6 7.9 7.9 0 0 1 8.5 7.6z"/></symbol>
+</svg>
+
+<div class="app-bg" aria-hidden="true">
+  <span class="glow glow-1"></span>
+  <span class="glow glow-2"></span>
+  <span class="grid"></span>
+</div>
+
+<!-- ═══════════════════════════ AUTH ═══════════════════════════ -->
+<section class="auth" id="auth-view">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <img src="/assets/logo-mark.svg" alt="ZAYA AI" width="46" height="46">
+      <div class="brand-text">
+        <span class="brand-name">ZAYA<span class="brand-ai">AI</span></span>
+        <span class="brand-tag" data-i18n="app.tagline">أفكارك. ذكاؤك.</span>
+      </div>
+    </div>
+
+    <h1 class="auth-title" data-i18n="auth.welcome">أهلاً بيك في ZAYA</h1>
+    <p class="auth-sub" data-i18n="auth.sub">مساعد ذكي بيتكلم عربي وإنجليزي، ويفتكر محادثاتك.</p>
+
+    <div class="tabs" role="tablist">
+      <button class="tab is-active" data-auth-tab="login" role="tab" data-i18n="auth.login">تسجيل الدخول</button>
+      <button class="tab" data-auth-tab="register" role="tab" data-i18n="auth.register">حساب جديد</button>
+      <span class="tab-ink" id="tab-ink"></span>
+    </div>
+
+    <form id="auth-form" novalidate>
+      <label class="field is-hidden" data-field="name">
+        <span data-i18n="auth.name">الاسم</span>
+        <input type="text" name="name" autocomplete="name" data-i18n-ph="auth.namePh" placeholder="اسمك">
+      </label>
+      <label class="field">
+        <span data-i18n="auth.email">البريد الإلكتروني</span>
+        <input type="email" name="email" autocomplete="email" placeholder="you@example.com" required>
+      </label>
+      <label class="field">
+        <span data-i18n="auth.password">كلمة المرور</span>
+        <input type="password" name="password" autocomplete="current-password" placeholder="••••••••" minlength="8" required>
+      </label>
+      <p class="form-error" id="auth-error" role="alert" aria-live="polite"></p>
+      <button class="btn btn-primary btn-block" type="submit" id="auth-submit" data-i18n="auth.submitLogin">دخول</button>
+    </form>
+
+    <div class="auth-foot">
+      <button class="link-btn" data-action="toggle-lang" id="auth-lang">English</button>
+      <span class="dot-sep"></span>
+      <button class="link-btn" data-action="toggle-theme" id="auth-theme" data-i18n="auth.theme">الوضع الفاتح</button>
+    </div>
+    <p class="auth-note" data-i18n="auth.demoNote">بياناتك محفوظة على السيرفر ده بس. مفيش أي مشاركة خارجية.</p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════ APP ═══════════════════════════ -->
+<div class="shell is-hidden" id="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <button class="brand" data-action="home" aria-label="ZAYA AI">
+        <img src="/assets/logo-mark.svg" alt="" width="30" height="30">
+        <span class="brand-name">ZAYA<span class="brand-ai">AI</span></span>
+      </button>
+      <button class="icon-btn side-close" data-action="close-sidebar" aria-label="close">
+        <svg><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <button class="new-chat" data-action="new-chat">
+      <svg><use href="#i-plus"/></svg>
+      <span data-i18n="nav.newChat">محادثة جديدة</span>
+    </button>
+
+    <div class="side-label">
+      <span data-i18n="nav.chats">المحادثات</span>
+      <span class="count" id="conv-count">0</span>
+    </div>
+
+    <nav class="conv-list" id="conv-list" aria-label="conversations"></nav>
+
+    <div class="side-foot">
+      <button class="user-chip" data-action="open-settings">
+        <span class="avatar" id="user-avatar">Z</span>
+        <span class="user-meta">
+          <span class="user-name" id="user-name">—</span>
+          <span class="user-mail" id="user-mail">—</span>
+        </span>
+        <svg class="gear"><use href="#i-gear"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <div class="scrim" data-action="close-sidebar" id="scrim"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="menu">
+        <svg><use href="#i-menu"/></svg>
+      </button>
+
+      <div class="title-wrap">
+        <h2 class="conv-title" id="conv-title" tabindex="0" role="button" title=""></h2>
+        <span class="chip chip-demo" id="provider-chip" hidden>
+          <svg><use href="#i-spark"/></svg><span id="provider-text">demo</span>
+        </span>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" data-action="toggle-theme" aria-label="theme" id="theme-btn">
+          <svg class="ico-sun"><use href="#i-sun"/></svg>
+          <svg class="ico-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button class="icon-btn lang-btn" data-action="toggle-lang" aria-label="language" id="lang-btn">EN</button>
+        <button class="icon-btn" data-action="open-settings" aria-label="settings">
+          <svg><use href="#i-gear"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-scroll" id="chat-scroll">
+      <div class="thread" id="thread" role="log" aria-live="polite"></div>
+
+      <div class="empty" id="empty-state">
+        <div class="empty-mark">
+          <img src="/assets/logo-mark.svg" alt="" width="72" height="72">
+          <span class="orbit"></span>
+        </div>
+        <h1 class="empty-title" data-i18n="chat.emptyTitle">إيه اللي في دماغك النهاردة؟</h1>
+        <p class="empty-sub" data-i18n="chat.emptySub">اسألني أي حاجة، اكتب كود، أو فكّر معايا بصوت عالي.</p>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+    </div>
+
+    <div class="composer-dock">
+      <div class="privacy-banner is-hidden" id="privacy-banner" role="status">
+        <svg class="pb-icon"><use href="#i-spark"/></svg>
+        <p data-i18n="privacy.notice">النسخة المجانية من Gemini قد تستخدم المحتوى لتحسين منتجات Google. لا ترسل بيانات شخصية أو حساسة.</p>
+        <button class="btn btn-small" type="button" data-action="ack-privacy" data-i18n="privacy.ok">فهمت</button>
+      </div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" data-i18n-ph="chat.placeholder" placeholder="اكتب رسالتك هنا…" aria-label="message"></textarea>
+        <div class="composer-bar">
+          <span class="hint" id="composer-hint"></span>
+          <div class="composer-btns">
+            <button type="button" class="send-btn stop is-hidden" id="stop-btn" aria-label="stop">
+              <svg><use href="#i-stop"/></svg>
+            </button>
+            <button type="submit" class="send-btn" id="send-btn" aria-label="send">
+              <svg><use href="#i-send"/></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+      <p class="disclaimer" data-i18n="chat.disclaimer">ZAYA AI ممكن يغلط. راجع المعلومات المهمة قبل ما تعتمد عليها.</p>
+    </div>
+  </main>
+</div>
+
+<!-- ═══════════════════════════ SETTINGS ═══════════════════════════ -->
+<div class="modal is-hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-card">
+    <header class="modal-head">
+      <h2 id="settings-title" data-i18n="settings.title">الإعدادات</h2>
+      <button class="icon-btn" data-action="close-settings" aria-label="close"><svg><use href="#i-close"/></svg></button>
+    </header>
+
+    <div class="modal-body">
+      <section class="set-section">
+        <h3 data-i18n="settings.profile">الحساب</h3>
+        <label class="field">
+          <span data-i18n="settings.name">الاسم</span>
+          <input type="text" id="set-name" autocomplete="name">
+        </label>
+        <label class="field">
+          <span data-i18n="settings.email">البريد الإلكتروني</span>
+          <input type="email" id="set-email" disabled>
+        </label>
+      </section>
+
+      <section class="set-section">
+        <h3 data-i18n="settings.preferences">التفضيلات</h3>
+        <div class="set-row">
+          <span class="set-label" data-i18n="settings.language">اللغة</span>
+          <div class="seg" id="seg-lang">
+            <button data-set-lang="ar">العربية</button>
+            <button data-set-lang="en">English</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span class="set-label" data-i18n="settings.theme">المظهر</span>
+          <div class="seg" id="seg-theme">
+            <button data-set-theme="dark" data-i18n="settings.dark">داكن</button>
+            <button data-set-theme="light" data-i18n="settings.light">فاتح</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="set-section">
+        <h3 data-i18n="settings.persona">شخصية المساعد</h3>
+        <p class="set-help" data-i18n="settings.systemPromptHint">تعليمات بتتبعت مع كل محادثة. سيبها فاضية لاستخدام الافتراضي.</p>
+        <textarea id="set-prompt" rows="4" data-i18n-ph="settings.systemPromptPh" placeholder="مثال: اتكلم معايا بالمصري، وكن مختصر."></textarea>
+      </section>
+
+      <section class="set-section">
+        <h3 data-i18n="settings.about">عن التطبيق</h3>
+        <dl class="facts">
+          <div><dt data-i18n="settings.providerLabel">مزوّد الذكاء</dt><dd id="fact-provider">—</dd></div>
+          <div><dt data-i18n="settings.modelLabel">الموديل</dt><dd id="fact-model">—</dd></div>
+          <div><dt data-i18n="settings.modeLabel">الوضع</dt><dd id="fact-mode">—</dd></div>
+          <div><dt data-i18n="settings.versionLabel">الإصدار</dt><dd>1.0.0</dd></div>
+        </dl>
+        <button class="btn btn-ghost btn-block" data-action="install" id="install-btn" hidden>
+          <svg><use href="#i-download"/></svg><span data-i18n="settings.install">ثبّت التطبيق على الجهاز</span>
+        </button>
+      </section>
+
+      <section class="set-section">
+        <h3 data-i18n="settings.privacy">الخصوصية</h3>
+        <p class="privacy-note" data-i18n="privacy.notice">النسخة المجانية من Gemini قد تستخدم المحتوى لتحسين منتجات Google. لا ترسل بيانات شخصية أو حساسة.</p>
+        <p class="set-help" data-i18n="privacy.local">المحادثات محفوظة في قاعدة بيانات على السيرفر بتاعك فقط. مفيش لوجز لمحتوى الرسائل.</p>
+      </section>
+
+      <section class="set-section danger">
+        <h3 data-i18n="settings.account">خيارات الحساب</h3>
+        <div class="danger-row">
+          <button class="btn btn-ghost" data-action="logout">
+            <svg><use href="#i-logout"/></svg><span data-i18n="settings.logout">تسجيل الخروج</span>
+          </button>
+          <button class="btn btn-danger" data-action="delete-account" data-i18n="settings.deleteAccount">حذف الحساب</button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="modal-foot">
+      <span class="save-state" id="save-state"></span>
+      <button class="btn btn-primary" data-action="save-settings" id="save-settings" data-i18n="settings.save">حفظ</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="/vendor/vendor.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
