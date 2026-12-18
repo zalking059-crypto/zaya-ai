@@ -60,6 +60,25 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, seq);
   CREATE INDEX IF NOT EXISTS idx_conv_user ON conversations(user_id, updated_at DESC);
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_messages_role_created ON messages(role, created_at);
+  CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+  CREATE INDEX IF NOT EXISTS idx_conv_updated ON conversations(updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS admin_logins (
+    id      TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    email   TEXT NOT NULL,
+    ip      TEXT,
+    at      TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_admin_logins_at ON admin_logins(at DESC);
+
+  CREATE TABLE IF NOT EXISTS site_settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 
   CREATE TABLE IF NOT EXISTS usage_counters (
     day   TEXT NOT NULL,
@@ -73,6 +92,12 @@ db.exec(`
 const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 if (!userColumns.includes('privacy_ack')) {
   db.exec('ALTER TABLE users ADD COLUMN privacy_ack INTEGER NOT NULL DEFAULT 0');
+}
+if (!userColumns.includes('is_admin')) {
+  db.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+}
+if (!userColumns.includes('disabled')) {
+  db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
 }
 
 export const nowIso = () => new Date().toISOString();
@@ -122,8 +147,147 @@ export const publicUser = (u) => ({
   theme: u.theme,
   systemPrompt: u.system_prompt || '',
   privacyAck: !!u.privacy_ack,
+  isAdmin: !!u.is_admin,
+  disabled: !!u.disabled,
   createdAt: u.created_at,
 });
+
+/* ------------------------------------------------------------ admin data */
+
+export function listUsers({ search = '', limit = 100 } = {}) {
+  const like = `%${String(search).trim().toLowerCase()}%`;
+  const rows = db
+    .prepare(
+      `SELECT u.id, u.email, u.name, u.created_at, u.is_admin, u.disabled, u.lang,
+              (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id) AS conversations,
+              (SELECT COUNT(*) FROM messages m JOIN conversations c2 ON c2.id = m.conversation_id
+                 WHERE c2.user_id = u.id) AS messages
+         FROM users u
+        WHERE lower(u.email) LIKE ? OR lower(u.name) LIKE ?
+        ORDER BY u.created_at DESC
+        LIMIT ?`
+    )
+    .all(like, like, limit);
+  return rows.map((u) => ({
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    createdAt: u.created_at,
+    lang: u.lang,
+    isAdmin: !!u.is_admin,
+    disabled: !!u.disabled,
+    conversations: Number(u.conversations || 0),
+    messages: Number(u.messages || 0),
+  }));
+}
+
+export function setUserDisabled(id, disabled) {
+  db.prepare('UPDATE users SET disabled = ? WHERE id = ?').run(disabled ? 1 : 0, id);
+  if (disabled) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+}
+
+export function listAllConversations({ search = '', limit = 100 } = {}) {
+  const like = `%${String(search).trim().toLowerCase()}%`;
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.title, c.updated_at, u.email, u.name,
+              (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
+         FROM conversations c JOIN users u ON u.id = c.user_id
+        WHERE lower(c.title) LIKE ? OR lower(u.email) LIKE ?
+        ORDER BY c.updated_at DESC
+        LIMIT ?`
+    )
+    .all(like, like, limit);
+  return rows.map((c) => ({
+    id: c.id,
+    title: c.title,
+    updatedAt: c.updated_at,
+    email: c.email,
+    name: c.name,
+    messages: Number(c.message_count || 0),
+  }));
+}
+
+export function adminStats() {
+  const q = (sql) => db.prepare(sql).get();
+  const users = q('SELECT COUNT(*) AS n FROM users');
+  const convs = q('SELECT COUNT(*) AS n FROM conversations');
+  const msgs = q('SELECT COUNT(*) AS n FROM messages');
+  const signupsToday = q(
+    "SELECT COUNT(*) AS n FROM users WHERE date(created_at) = date('now')"
+  );
+  const signupsWeek = q(
+    "SELECT COUNT(*) AS n FROM users WHERE created_at >= datetime('now', '-7 days')"
+  );
+  const msgsToday = q(
+    "SELECT COUNT(*) AS n FROM messages WHERE role = 'user' AND date(created_at) = date('now')"
+  );
+  const activeWeek = q(
+    `SELECT COUNT(DISTINCT c.user_id) AS n FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.role = 'user' AND m.created_at >= datetime('now', '-7 days')`
+  );
+  const models = db
+    .prepare(
+      `SELECT COALESCE(model, 'unknown') AS model, COUNT(*) AS n
+         FROM messages WHERE role = 'assistant' AND model IS NOT NULL
+        GROUP BY model ORDER BY n DESC LIMIT 10`
+    )
+    .all();
+  const daily = db
+    .prepare(
+      `SELECT date(created_at) AS day, COUNT(*) AS n FROM messages
+        WHERE role = 'user' AND created_at >= datetime('now', '-14 days')
+        GROUP BY day ORDER BY day`
+    )
+    .all();
+  return {
+    users: Number(users.n),
+    conversations: Number(convs.n),
+    messages: Number(msgs.n),
+    signupsToday: Number(signupsToday.n),
+    signupsWeek: Number(signupsWeek.n),
+    messagesToday: Number(msgsToday.n),
+    activeUsersWeek: Number(activeWeek.n),
+    models: models.map((m) => ({ model: m.model, count: Number(m.n) })),
+    daily: daily.map((d) => ({ day: d.day, count: Number(d.n) })),
+  };
+}
+
+export function getSettings() {
+  const rows = db.prepare('SELECT key, value FROM site_settings').all();
+  const out = {};
+  for (const r of rows) out[r.key] = r.value;
+  return out;
+}
+
+export function setSettings(patch) {
+  const stmt = db.prepare(
+    'INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+  );
+  for (const [k, v] of Object.entries(patch)) stmt.run(k, String(v));
+  return getSettings();
+}
+
+export function logAdminLogin({ userId, email, ip }) {
+  db.prepare('INSERT INTO admin_logins (id, user_id, email, ip, at) VALUES (?, ?, ?, ?, ?)').run(
+    newId('adm'),
+    userId,
+    email,
+    ip || '',
+    nowIso()
+  );
+}
+
+export function listAdminLogins(limit = 50) {
+  return db
+    .prepare('SELECT email, ip, at FROM admin_logins ORDER BY at DESC LIMIT ?')
+    .all(limit);
+}
+
+export function setAdminByEmail(email, value = true) {
+  db.prepare('UPDATE users SET is_admin = ? WHERE lower(email) = ?').run(value ? 1 : 0, String(email).toLowerCase());
+}
 
 /* -------------------------------------------------------- usage counters */
 
@@ -175,6 +339,35 @@ export const deleteSession = (token) => {
 };
 
 /* -------------------------------------------------------- conversations */
+
+/** Extends a session's expiry (sliding window). Returns the new ISO expiry. */
+export function renewSession(token, days = 30) {
+  if (!token) return null;
+  const expires = new Date(Date.now() + days * 86400_000).toISOString();
+  db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ?').run(expires, token);
+  return expires;
+}
+
+/** Stored message count for one conversation (caps live in routes/chat.js). */
+export function countMessages(conversationId) {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?').get(conversationId);
+  return Number(row?.n || 0);
+}
+
+export function countConversations(userId) {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM conversations WHERE user_id = ?').get(userId);
+  return Number(row?.n || 0);
+}
+
+export function countUserMessagesSince(userId, sinceIso) {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM messages m JOIN conversations c ON c.id = m.conversation_id
+        WHERE c.user_id = ? AND m.role = 'user' AND m.created_at >= ?`
+    )
+    .get(userId, sinceIso);
+  return Number(row?.n || 0);
+}
 
 export function listConversations(userId) {
   return db
