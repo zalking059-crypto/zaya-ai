@@ -1,6 +1,14 @@
 /* ZAYA AI service worker: offline shell + fast repeat loads.
-   API calls are never cached - chat must always hit the network. */
-const VERSION = 'zaya-v4';
+   API calls are never cached - chat must always hit the network.
+
+   Cache rules, learned the hard way:
+   - The app shell shortcut applies to "/" and "/index.html" ONLY. Every other
+     page (notably /admin) is network-first, because serving the shell for an
+     admin URL hides the admin panel behind a cached copy of the chat app.
+   - Admin pages are never cached at all: they are gated, personalised and
+     carry Cache-Control: no-store from the server.
+*/
+const VERSION = 'zaya-v5';
 const SHELL = [
   '/',
   '/index.html',
@@ -15,6 +23,9 @@ const SHELL = [
   '/assets/logo-mark.svg',
   '/manifest.webmanifest',
 ];
+
+const SHELL_PATHS = new Set(['/', '/index.html']);
+const NEVER_CACHE = /^\/(admin|admin\.html|admin\/)/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,6 +46,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'skip-waiting') self.skipWaiting();
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -42,25 +57,42 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (NEVER_CACHE.test(url.pathname)) return; // straight to the network
 
   if (request.mode === 'navigate') {
-    // Cache-first shell: on a cold start the server can take 30-60s to answer,
-    // and a blank tab for that long looks broken. The cached shell paints at
-    // once, the app shows its waking state, and the fresh HTML is fetched in
-    // the background for the next visit.
+    if (SHELL_PATHS.has(url.pathname)) {
+      // Cache-first shell: on a cold start the server can take 30-60s to answer,
+      // and a blank tab for that long looks broken. The cached shell paints at
+      // once, the app shows its waking state, and the fresh HTML is fetched in
+      // the background for the next visit.
+      event.respondWith(
+        caches.match('/index.html').then((cached) => {
+          const network = fetch(request)
+            .then((res) => {
+              if (res.ok) {
+                const copy = res.clone();
+                caches.open(VERSION).then((c) => c.put('/index.html', copy)).catch(() => {});
+              }
+              return res;
+            })
+            .catch(() => cached || Response.error());
+          return cached || network;
+        })
+      );
+      return;
+    }
+
+    // Any other page: network first, cached copy only as an offline fallback.
     event.respondWith(
-      caches.match('/index.html').then((cached) => {
-        const network = fetch(request)
-          .then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(VERSION).then((c) => c.put('/index.html', copy)).catch(() => {});
-            }
-            return res;
-          })
-          .catch(() => cached || Response.error());
-        return cached || network;
-      })
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(request, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(request).then((r) => r || caches.match('/index.html')))
     );
     return;
   }
