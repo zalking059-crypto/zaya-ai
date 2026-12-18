@@ -12,8 +12,24 @@ export const COOKIE_NAME = 'zaya_session';
 const SESSION_DAYS = Number(process.env.SESSION_DAYS || 30);
 const secureCookies = process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
 
-export const hashPassword = (plain) => bcrypt.hashSync(plain, 10);
+// Cost 12: ~4x the work of 10 for an attacker, still under ~250ms here.
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS || 12);
+
+export const hashPassword = (plain) => bcrypt.hashSync(plain, BCRYPT_ROUNDS);
 export const verifyPassword = (plain, hash) => bcrypt.compareSync(plain, hash);
+
+/**
+ * True when a stored hash was made with a weaker cost than we use now.
+ * The login route re-hashes on the spot, so old accounts get upgraded on their
+ * next sign-in without anyone being asked to change a password.
+ */
+export const needsRehash = (hash) => {
+  try {
+    return bcrypt.getRounds(String(hash)) < BCRYPT_ROUNDS;
+  } catch {
+    return true;
+  }
+};
 
 function setSessionCookie(res, token, expiresAt) {
   res.cookie(COOKIE_NAME, token, {
