@@ -35,6 +35,8 @@ const el = {
   send: $('#send-btn'),
   stop: $('#stop-btn'),
   imageBtn: $('#image-btn'),
+  googleBtn: $('#google-btn'),
+  oauthError: $('#auth-oauth-error'),
   hint: $('#composer-hint'),
   privacy: $('#privacy-banner'),
   modal: $('#settings-modal'),
@@ -236,6 +238,30 @@ function setImageMode(on) {
   el.imageBtn?.setAttribute('aria-pressed', state.imageMode ? 'true' : 'false');
   if (el.input) el.input.placeholder = t(state.lang, state.imageMode ? 'chat.imagePlaceholder' : 'chat.placeholder');
   updateHint();
+}
+
+/* --------------------------------------------------------------- google */
+/**
+ * When Google sign-in is configured on the server, the email/password form is
+ * replaced by the single Google button. Until then the form stays, so nobody is
+ * locked out of their account.
+ */
+function applyGoogleOnly(enabled) {
+  if (!el.googleBtn) return;
+  el.googleBtn.classList.toggle('is-hidden', !enabled);
+  el.authForm.classList.toggle('is-hidden', enabled);
+  el.tabs.classList.toggle('is-hidden', enabled);
+  state.googleOnly = enabled;
+}
+
+function showOauthError(code) {
+  if (!el.oauthError || !code) return;
+  const map = {
+    oauth_denied: 'auth.errOauthDenied',
+    account_disabled: 'auth.errDisabled',
+    oauth_unverified: 'auth.errOauthUnverified',
+  };
+  el.oauthError.textContent = t(state.lang, map[code] || 'auth.errOauth');
 }
 
 /* ------------------------------------------------------------------ auth */
@@ -1112,6 +1138,17 @@ async function boot() {
 
   // Wait for the server before touching any API that needs the database.
   if (!(await wake())) return;
+
+  const loginError = new URLSearchParams(location.search).get('login_error');
+  if (loginError) {
+    showOauthError(loginError);
+    history.replaceState(null, '', location.pathname);
+  }
+
+  try {
+    const google = await api.googleStatus();
+    applyGoogleOnly(!!google?.enabled);
+  } catch {}
 
   try {
     const cfg = await api.config();
