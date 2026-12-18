@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'node:path';
 import { ROOT } from './env.js';
 import { attachUser } from './auth.js';
+import { visitLogger } from './visits.js';
 import authRoutes from './routes/auth.js';
 import conversationRoutes from './routes/conversations.js';
 import chatRoutes from './routes/chat.js';
@@ -99,6 +100,9 @@ app.use((req, _res, next) => {
   next();
 });
 app.use(attachUser);
+
+// Visit log: page views only, written after the response (see server/visits.js).
+app.use(visitLogger());
 
 /* ----------------------------------------------------------------- routes */
 app.use('/api', authRoutes);
