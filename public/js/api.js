@@ -59,6 +59,7 @@ async function readStream(res, onEvent) {
 export const api = {
   config: () => request('/api/config'),
   me: () => request('/api/auth/me'),
+  googleStatus: () => request('/api/auth/google/status'),
   login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
   register: (name, email, password, lang) =>
     request('/api/auth/register', { method: 'POST', body: { name, email, password, lang } }),
