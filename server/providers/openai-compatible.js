@@ -70,18 +70,34 @@ export function createOpenAICompatibleProvider({
 
       if (!res.ok) {
         // Read at most a small prefix; provider bodies can echo the prompt, so
-        // nothing here is logged or persisted.
+        // nothing here is logged or persisted. We keep only the machine fields
+        // that decide which message the user sees (quota id, retry delay).
         const raw = await res.text().catch(() => '');
         let message = '';
+        let quotaId = '';
+        let retryDelayMs = 0;
         try {
           const parsed = JSON.parse(raw);
-          message = String(parsed?.error?.message || parsed?.message || '').slice(0, 140);
+          const err = parsed?.error || parsed || {};
+          message = String(err?.message || parsed?.message || '').slice(0, 200);
+          for (const detail of Array.isArray(err?.details) ? err.details : []) {
+            for (const violation of Array.isArray(detail?.violations) ? detail.violations : []) {
+              if (violation?.quotaId) quotaId = String(violation.quotaId).slice(0, 120);
+            }
+            const delay = String(detail?.retryDelay || '');
+            const secs = delay.match(/^(\d+(?:\.\d+)?)s$/);
+            if (secs && !retryDelayMs) retryDelayMs = Math.round(Number(secs[1]) * 1000);
+          }
+          const header = Number(res.headers.get('retry-after'));
+          if (!retryDelayMs && Number.isFinite(header) && header > 0) retryDelayMs = Math.round(header * 1000);
         } catch {
           message = '';
         }
         throw Object.assign(new Error(`${name} ${res.status}${message ? `: ${message}` : ''}`), {
           code: classify(res.status),
           status: res.status,
+          quotaId,
+          retryDelayMs,
         });
       }
 
