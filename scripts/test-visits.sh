@@ -59,7 +59,7 @@ check "dedupe same path (30 hits)" "$N" "1"
 # --- rate limit: many distinct paths
 for i in $(seq 1 60); do curl -s -o /dev/null "$BASE/spam-$i" ; done
 sleep 1.2
-TOT=$(node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/tmp/vdata/zaya.db');console.log(db.prepare('SELECT COUNT(*) n FROM visits').get().n)" 2>/dev/null)
+TOT=$(node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/tmp/vdata/zaya.db');console.log(db.prepare(\"SELECT COUNT(*) n FROM visits WHERE kind='page'\").get().n)" 2>/dev/null)
 echo "total rows after spam: $TOT (cap is 40 per IP per 10 min)"
 [ "$TOT" -le 40 ] && ok "per-IP cap holds ($TOT <= 40)" || bad "per-IP cap broken ($TOT > 40)"
 [ "$TOT" -ge 30 ] && ok "rate limit still records normal traffic" || bad "rate limit too aggressive ($TOT)"
@@ -92,6 +92,26 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/v-plain.jar "$BASE/api/adm
 check "non-admin blocked" "$CODE" "404"
 CODE2=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/visits")
 check "anonymous blocked" "$CODE2" "401"
+
+
+# --- sign-in / sign-up events
+Q() { node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/tmp/vdata/zaya.db');console.log(db.prepare(process.argv[1]).get().n)" "$1" 2>/dev/null; }
+NL=$(Q "SELECT COUNT(*) n FROM visits WHERE kind='login'")
+NS=$(Q "SELECT COUNT(*) n FROM visits WHERE kind='signup'")
+echo "login rows=$NL signup rows=$NS"
+[ "$NL" -ge 1 ] && ok "password login recorded as kind=login" || bad "login not recorded"
+[ "$NS" -ge 2 ] && ok "new accounts recorded as kind=signup" || bad "signup not recorded"
+LP=$(Q "SELECT COUNT(*) n FROM visits WHERE kind='login' AND path='/login'")
+[ "$LP" -ge 1 ] && ok "login row has path /login" || bad "login row path missing"
+LE=$(Q "SELECT COUNT(*) n FROM visits WHERE kind='login' AND user_id IS NOT NULL")
+[ "$LE" -ge 1 ] && ok "login row linked to the user" || bad "login row has no user"
+K=$(curl -s -b /tmp/v-admin.jar "$BASE/api/admin/visits?kind=login")
+echo "$K" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const j=JSON.parse(d);
+ const allLogin=j.visits.length>0&&j.visits.every(v=>v.kind==='login');
+ console.log((allLogin?'PASS  ':'FAIL  ')+'kind=login filter returns only sign-ins ('+j.visits.length+' rows)');
+ console.log((j.stats.loginsToday>=1?'PASS  ':'FAIL  ')+'stats.loginsToday='+j.stats.loginsToday);
+ console.log((j.stats.signupsToday>=2?'PASS  ':'FAIL  ')+'stats.signupsToday='+j.stats.signupsToday);
+})"
 
 echo "-----"
 echo "passed: $pass  failed: $fail"
