@@ -99,6 +99,12 @@ export function createSqliteStore() {
     async listAdminLogins(limit) {
       return db.listAdminLogins(limit);
     },
+    async getUserByGoogleId(googleId) {
+      return db.getUserByGoogleId(googleId);
+    },
+    async linkGoogleAccount(userId, googleId) {
+      return db.linkGoogleAccount(userId, googleId);
+    },
     async addImage(payload) {
       return db.addImage(payload);
     },
