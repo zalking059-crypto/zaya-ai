@@ -1,11 +1,12 @@
 /* ZAYA AI service worker: offline shell + fast repeat loads.
    API calls are never cached - chat must always hit the network. */
-const VERSION = 'zaya-v3';
+const VERSION = 'zaya-v4';
 const SHELL = [
   '/',
   '/index.html',
   '/css/app.css',
   '/css/hljs.css',
+  '/css/design-v2.css',
   '/js/app.js',
   '/js/api.js',
   '/js/i18n.js',
