@@ -95,6 +95,7 @@ const SCHEMA = `
     country    TEXT,
     referrer   TEXT,
     user_id    TEXT,
+    kind       TEXT NOT NULL DEFAULT 'page',
     visitor    TEXT NOT NULL
   );
 
@@ -149,6 +150,7 @@ export function createPostgresStore(connectionString, options = {}) {
       // Image generation was removed: drop its table and stored bytes if present.
       await pool.query('DROP TABLE IF EXISTS images');
       await pool.query('ALTER TABLE conversations ADD COLUMN IF NOT EXISTS deleted_at TEXT');
+      await pool.query("ALTER TABLE visits ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'page'");
     },
     async close() {
       if (pool.end) await pool.end();
@@ -454,12 +456,26 @@ export function createPostgresStore(connectionString, options = {}) {
     },
     async logVisit(v) {
       await q(
-        `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, visitor)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [v.id, v.at, v.path, v.ip, v.userAgent, v.device, v.browser, v.os, v.country, v.referrer, v.userId, v.visitor]
+        `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, kind, visitor)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          v.id,
+          v.at,
+          v.path,
+          v.ip,
+          v.userAgent,
+          v.device,
+          v.browser,
+          v.os,
+          v.country,
+          v.referrer,
+          v.userId,
+          v.kind || 'page',
+          v.visitor,
+        ]
       );
     },
-    async listVisits({ search = '', from = null, to = null, limit = 300 } = {}) {
+    async listVisits({ search = '', from = null, to = null, kind = null, limit = 300 } = {}) {
       const where = [];
       const params = [];
       if (from) {
@@ -469,6 +485,10 @@ export function createPostgresStore(connectionString, options = {}) {
       if (to) {
         where.push('v.at <= ?');
         params.push(to);
+      }
+      if (kind) {
+        where.push('v.kind = ?');
+        params.push(kind);
       }
       if (search) {
         const like = `%${search}%`;
@@ -493,21 +513,35 @@ export function createPostgresStore(connectionString, options = {}) {
         os: r.os || '',
         country: r.country || '',
         referrer: r.referrer || '',
+        kind: r.kind || 'page',
         email: r.email || null,
         visitor: r.visitor,
       }));
     },
     async visitStats({ dayStart, weekStart }) {
-      const total = await one('SELECT COUNT(*) AS n FROM visits');
+      const total = await one("SELECT COUNT(*) AS n FROM visits WHERE kind = 'page'");
       const today = await one(
-        'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ?',
+        "SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ? AND kind = 'page'",
         [dayStart]
       );
       const week = await one(
-        'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ?',
+        "SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ? AND kind = 'page'",
         [weekStart]
       );
-      const todayRows = await q('SELECT at FROM visits WHERE at >= ? ORDER BY at LIMIT 20000', [dayStart]);
+      const loginsToday = await one(
+        "SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind IN ('login','signup')",
+        [dayStart]
+      );
+      const signupsToday = await one("SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind = 'signup'", [dayStart]);
+      const loginsWeek = await one(
+        "SELECT COUNT(*) AS n FROM visits WHERE at >= ? AND kind IN ('login','signup')",
+        [weekStart]
+      );
+      const loginsTotal = await one("SELECT COUNT(*) AS n FROM visits WHERE kind IN ('login','signup')");
+      const todayRows = await q(
+        "SELECT at FROM visits WHERE at >= ? AND kind = 'page' ORDER BY at LIMIT 20000",
+        [dayStart]
+      );
       return {
         total: Number(total?.n || 0),
         today: Number(today?.n || 0),
@@ -515,6 +549,10 @@ export function createPostgresStore(connectionString, options = {}) {
         todaySignedIn: Number(today?.s || 0),
         week: Number(week?.n || 0),
         weekVisitors: Number(week?.u || 0),
+        loginsToday: Number(loginsToday?.n || 0),
+        signupsToday: Number(signupsToday?.n || 0),
+        loginsWeek: Number(loginsWeek?.n || 0),
+        loginsTotal: Number(loginsTotal?.n || 0),
         todayTimes: todayRows.map((r) => r.at),
       };
     },
