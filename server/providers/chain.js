@@ -6,7 +6,7 @@
  * so the error surfaces instead.
  */
 
-const RETRYABLE = new Set(['RATE_LIMIT', 'QUOTA', 'AUTH', 'UPSTREAM', 'TIMEOUT', 'NETWORK']);
+const RETRYABLE = new Set(['RATE_LIMIT', 'QUOTA', 'QUOTA_DAY', 'AUTH', 'UPSTREAM', 'TIMEOUT', 'NETWORK']);
 
 export function createChainProvider({ name, mode, model, links, notice = null }) {
   if (!links.length) throw new Error('provider chain is empty');
