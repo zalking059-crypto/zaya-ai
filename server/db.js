@@ -116,6 +116,9 @@ if (!userColumns.includes('is_admin')) {
 if (!userColumns.includes('disabled')) {
   db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
 }
+if (!userColumns.includes('google_id')) {
+  db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
+}
 
 export const nowIso = () => new Date().toISOString();
 
@@ -124,22 +127,43 @@ export const newId = (prefix) => `${prefix}_${crypto.randomBytes(9).toString('ba
 
 /* ---------------------------------------------------------------- users */
 
-export function createUser({ email, name, passwordHash, lang = 'ar', theme = 'dark' }) {
+export function createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark' }) {
   const user = {
     id: newId('usr'),
     email: email.trim().toLowerCase(),
     name: name.trim(),
     password_hash: passwordHash,
+    google_id: googleId,
     lang,
     theme,
     system_prompt: null,
     created_at: nowIso(),
   };
   db.prepare(
-    `INSERT INTO users (id, email, name, password_hash, lang, theme, system_prompt, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(user.id, user.email, user.name, user.password_hash, user.lang, user.theme, null, user.created_at);
+    `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    user.id,
+    user.email,
+    user.name,
+    user.password_hash,
+    user.google_id,
+    user.lang,
+    user.theme,
+    null,
+    user.created_at
+  );
   return user;
+}
+
+export function getUserByGoogleId(googleId) {
+  if (!googleId) return null;
+  return db.prepare('SELECT * FROM users WHERE google_id = ?').get(String(googleId)) || null;
+}
+
+export function linkGoogleAccount(userId, googleId) {
+  db.prepare('UPDATE users SET google_id = ? WHERE id = ?').run(String(googleId), userId);
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(userId) || null;
 }
 
 export const getUserByEmail = (email) =>
