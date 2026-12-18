@@ -72,12 +72,12 @@ export const api = {
   renameConversation: (id, title) => request(`/api/conversations/${id}`, { method: 'PATCH', body: { title } }),
   deleteConversation: (id) => request(`/api/conversations/${id}`, { method: 'DELETE' }),
 
-  async chatStream({ conversationId, content, regenerate = false, signal, onEvent }) {
+  async chatStream({ conversationId, content, regenerate = false, intent = null, signal, onEvent }) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ conversationId, content, regenerate }),
+      body: JSON.stringify({ conversationId, content, regenerate, intent }),
       signal,
     });
 
