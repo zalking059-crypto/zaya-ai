@@ -283,6 +283,7 @@ async function submitAuth(e) {
   }
 
   el.authSubmit.disabled = true;
+  el.authSubmit.classList.add('is-loading');
   const label = el.authSubmit.textContent;
   el.authSubmit.textContent = t(state.lang, 'auth.working');
   try {
@@ -303,6 +304,7 @@ async function submitAuth(e) {
     else el.authError.textContent = t(state.lang, 'auth.errGeneric');
   } finally {
     el.authSubmit.disabled = false;
+    el.authSubmit.classList.remove('is-loading');
     el.authSubmit.textContent = label;
   }
 }
@@ -801,10 +803,18 @@ function closeSettings({ revert = true } = {}) {
   state.settingsSnapshot = null;
 }
 
+function setLoading(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle('is-loading', !!on);
+  btn.disabled = !!on;
+  if (on) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
+}
+
 async function saveSettings() {
   if (!state.user) return;
   const btn = $('#save-settings');
-  btn.disabled = true;
+  setLoading(btn, true);
   $('#save-state').textContent = t(state.lang, 'settings.saving');
   try {
     const payload = {
@@ -823,7 +833,7 @@ async function saveSettings() {
   } catch {
     toast(t(state.lang, 'common.error'), 'err');
   } finally {
-    btn.disabled = false;
+    setLoading(btn, false);
   }
 }
 
