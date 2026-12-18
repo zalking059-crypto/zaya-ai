@@ -35,6 +35,12 @@ app.use((req, res, next) => {
       "frame-ancestors 'none'",
     ].join('; ')
   );
+  // HSTS: after the first https visit the browser refuses plain http for a year.
+  // Render terminates TLS in front of us, so this is the only place to say it.
+  if (process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Frame-Options', 'DENY');
