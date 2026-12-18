@@ -122,7 +122,12 @@ api.get(
     const messages = await store.listMessages(conv.id);
     const owner = await store.getUserById(conv.user_id);
     res.json({
-      conversation: { id: conv.id, title: conv.title, updatedAt: conv.updated_at },
+      conversation: {
+        id: conv.id,
+        title: conv.title,
+        updatedAt: conv.updated_at,
+        deletedAt: conv.deleted_at || null,
+      },
       owner: owner ? { email: owner.email, name: owner.name } : null,
       messages: messages.map((m) => ({
         id: m.id,
