@@ -1,0 +1,17 @@
+/* highlight.js token theme tuned for ZAYA's always-dark code blocks */
+.hljs { color: #dbe6f5; background: transparent; }
+.hljs-comment, .hljs-quote { color: #6b7f9b; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-formula { color: #8fd8ff; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: #9be8b6; }
+.hljs-number, .hljs-variable, .hljs-template-variable, .hljs-type, .hljs-selector-attr, .hljs-selector-pseudo { color: #ffcf8b; }
+.hljs-title, .hljs-title.function_, .hljs-section, .hljs-name { color: #ffd8a8; }
+.hljs-title.class_, .hljs-class .hljs-title { color: #f7c6ff; }
+.hljs-attr, .hljs-property, .hljs-params { color: #b9c9e0; }
+.hljs-built_in, .hljs-symbol, .hljs-bullet, .hljs-link { color: #7ee0c4; }
+.hljs-meta, .hljs-meta .hljs-keyword { color: #9aa9c4; }
+.hljs-tag, .hljs-selector-id, .hljs-selector-class { color: #8fd8ff; }
+.hljs-deletion { color: #ff9b9b; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+.hljs-addition { background: rgba(110, 231, 183, 0.08); }
+.hljs-deletion { background: rgba(255, 122, 122, 0.08); }
