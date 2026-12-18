@@ -237,7 +237,28 @@ which needs no key and no account. The user asks in plain language ("ارسم ..
 The text chat is untouched: a message only becomes an image request when the user
 asks for one explicitly (prefix match or the image button).
 
-## 11. Known limits
+## 11. Google sign-in
+
+`server/routes/google.js` implements the OAuth 2.0 authorization-code flow with
+`openid email profile` only. It is inert until two variables exist:
+
+| Variable | Meaning |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | OAuth client id (Web application) |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret |
+| `PUBLIC_URL` | optional; defaults to the request host |
+
+Redirect URI to register in Google Cloud: `<PUBLIC_URL>/auth/google/callback`.
+
+- First sign-in creates the account (name, email, `google_id`); a later sign-in
+  matches by `google_id`, and an existing email account is linked instead of
+  duplicated.
+- `state` is a random 192-bit value in an httpOnly cookie, checked on the callback;
+  the callback is rate limited per IP.
+- Without the two variables, `/auth/google` answers 503 and the sign-in screen
+  keeps the email/password form, so nobody is locked out.
+
+## 12. Known limits
 
 - SQLite is single-instance only; production runs on Postgres (Neon).
 - No email verification or password reset yet (no mail service is configured).
