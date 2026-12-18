@@ -196,7 +196,7 @@ export function createPostgresStore(connectionString, options = {}) {
     async countUserMessagesSince(userId, sinceIso) {
       const row = await one(
         `SELECT COUNT(*) AS n FROM messages m JOIN conversations c ON c.id = m.conversation_id
-          WHERE c.user_id = ? AND m.role = 'user' AND m.created_at >= ?`,
+          WHERE c.user_id = ? AND m.role = 'user' AND m.created_at::timestamptz >= ?::timestamptz`,
         [userId, sinceIso]
       );
       return Number(row?.n || 0);
@@ -356,14 +356,14 @@ export function createPostgresStore(connectionString, options = {}) {
       const convs = await one_('SELECT COUNT(*) AS n FROM conversations');
       const msgs = await one_('SELECT COUNT(*) AS n FROM messages');
       const signupsToday = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at::date = CURRENT_DATE");
-      const signupsWeek = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at >= now() - interval '7 days'");
+      const signupsWeek = await one_("SELECT COUNT(*) AS n FROM users WHERE created_at::timestamptz >= now() - interval '7 days'");
       const msgsToday = await one_(
         "SELECT COUNT(*) AS n FROM messages WHERE role = 'user' AND created_at::date = CURRENT_DATE"
       );
       const activeWeek = await one_(
         `SELECT COUNT(DISTINCT c.user_id) AS n FROM messages m
            JOIN conversations c ON c.id = m.conversation_id
-          WHERE m.role = 'user' AND m.created_at >= now() - interval '7 days'`
+          WHERE m.role = 'user' AND m.created_at::timestamptz >= now() - interval '7 days'`
       );
       const models = await q(
         `SELECT COALESCE(model, 'unknown') AS model, COUNT(*) AS n
@@ -372,7 +372,7 @@ export function createPostgresStore(connectionString, options = {}) {
       );
       const daily = await q(
         `SELECT to_char(created_at::date, 'YYYY-MM-DD') AS day, COUNT(*) AS n
-           FROM messages WHERE role = 'user' AND created_at >= now() - interval '14 days'
+           FROM messages WHERE role = 'user' AND created_at::timestamptz >= now() - interval '14 days'
           GROUP BY day ORDER BY day`
       );
       return {
