@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ZAYA AI">
+  <defs>
+    <linearGradient id="zaya-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A2A46"/>
+      <stop offset="0.55" stop-color="#12203A"/>
+      <stop offset="1" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="zaya-z" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B6ECFF"/>
+      <stop offset="0.5" stop-color="#70D6FF"/>
+      <stop offset="1" stop-color="#3BA9D9"/>
+    </linearGradient>
+    <filter id="zaya-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.1" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#zaya-tile)"/>
+  <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="#70D6FF" stroke-opacity="0.28"/>
+
+  <!-- the Z: one continuous stroke, rounded caps -->
+  <path d="M17.5 19.5h28.5L18 44.5h28.5"
+        fill="none" stroke="url(#zaya-z)" stroke-width="5.4"
+        stroke-linecap="round" stroke-linejoin="round" filter="url(#zaya-glow)"/>
+
+  <!-- intelligence spark -->
+  <circle cx="48.5" cy="13.5" r="2.4" fill="#FFFFFF" fill-opacity="0.95"/>
+</svg>
