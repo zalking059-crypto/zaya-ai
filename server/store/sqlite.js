@@ -99,6 +99,18 @@ export function createSqliteStore() {
     async listAdminLogins(limit) {
       return db.listAdminLogins(limit);
     },
+    async addImage(payload) {
+      return db.addImage(payload);
+    },
+    async getImage(id) {
+      return db.getImage(id);
+    },
+    async countImagesSince(userId, sinceIso) {
+      return db.countImagesSince(userId, sinceIso);
+    },
+    async countImages() {
+      return db.countImages();
+    },
     async renewSession(token, days) {
       return db.renewSession(token, days);
     },
