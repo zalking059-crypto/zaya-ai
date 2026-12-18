@@ -51,7 +51,7 @@ await page.evaluate(() => {
 });
 
 // settings save button in its loading state
-const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, extraHTTPHeaders: { 'x-zaya-nolog': '1' } });
 const p2 = await ctx2.newPage();
 const res = await p2.request.post(`${BASE}/api/auth/login`, {
   data: { email: 'ztest.buttons@zaya.test', password: 'Passw0rd!23' },
