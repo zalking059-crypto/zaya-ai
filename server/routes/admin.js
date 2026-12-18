@@ -14,6 +14,7 @@ import { ROOT } from '../env.js';
 import { requireAuth } from '../auth.js';
 import { getStore } from '../store/index.js';
 import { clearSettingsCache } from './chat.js';
+import { CAIRO_TZ, hourInZone, zonedDayStart, zonedMidnightIso, zonedToday } from '../visits.js';
 
 const router = express.Router();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -153,6 +154,43 @@ api.patch(
     const settings = await store.setSettings(patch);
     clearSettingsCache(); // chat.js caches site settings for 5s
     res.json({ settings });
+  })
+);
+
+api.get(
+  '/visits',
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const search = String(req.query.search || '').slice(0, 120);
+    const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+    const fromDay = dayRe.test(String(req.query.from || '')) ? String(req.query.from) : null;
+    const toDay = dayRe.test(String(req.query.to || '')) ? String(req.query.to) : null;
+    // Day filters are Cairo days, matching what the panel shows.
+    const from = fromDay ? zonedMidnightIso(fromDay) : null;
+    const to = toDay ? new Date(new Date(zonedMidnightIso(toDay)).getTime() + 86_399_999).toISOString() : null;
+
+    const [visits, stats] = await Promise.all([
+      store.listVisits({ search, from, to, limit: 300 }),
+      store.visitStats({ dayStart: zonedDayStart(0), weekStart: zonedDayStart(-6) }),
+    ]);
+
+    const hourly = new Array(24).fill(0);
+    for (const at of stats.todayTimes || []) hourly[hourInZone(at)] += 1;
+
+    res.json({
+      visits,
+      stats: {
+        total: stats.total,
+        today: stats.today,
+        todayVisitors: stats.todayVisitors,
+        todaySignedIn: stats.todaySignedIn,
+        week: stats.week,
+        weekVisitors: stats.weekVisitors,
+        hourly,
+        timezone: CAIRO_TZ,
+        day: zonedToday(),
+      },
+    });
   })
 );
 
