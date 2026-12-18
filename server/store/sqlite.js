@@ -23,6 +23,9 @@ export function createSqliteStore() {
     async updateUser(id, patch) {
       return db.updateUser(id, patch);
     },
+    async setPasswordHash(id, hash) {
+      db.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(String(hash), id);
+    },
     async deleteUser(id) {
       db.db.prepare('DELETE FROM users WHERE id = ?').run(id);
     },
