@@ -9,6 +9,7 @@ import express from 'express';
 import { requireAuth } from '../auth.js';
 import { getStore } from '../store/index.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
+import { dailyResetInfo, isDailyQuota } from '../quota.js';
 
 const router = express.Router();
 const provider = resolveProvider();
@@ -23,7 +24,12 @@ const DEFAULT_SYSTEM = [
 ].join(' ');
 
 const MAX_INPUT = 8000;
-const HISTORY_LIMIT = 24;
+// Context and storage caps. They keep one account from growing a conversation
+// or a context window without bound as the app scales.
+const HISTORY_LIMIT = Number(process.env.MAX_CONTEXT_MESSAGES || 24);
+const MAX_MESSAGES_PER_CONVERSATION = Number(process.env.MAX_MESSAGES_PER_CONVERSATION || 400);
+const MAX_CONVERSATIONS_PER_USER = Number(process.env.MAX_CONVERSATIONS_PER_USER || 200);
+const MAX_DAILY_MESSAGES = Number(process.env.MAX_DAILY_MESSAGES || 300);
 const MAX_REQUESTS_PER_MINUTE = 20;
 
 const buckets = new Map();
@@ -67,13 +73,86 @@ async function pickModel(store, userText) {
   return esc.model;
 }
 
-router.get('/config', (_req, res) => {
-  res.json({
-    provider: providerStatus(provider),
-    limits: { maxInput: MAX_INPUT },
-    privacy: { notice: 'free-tier-gemini', storage: 'server-local' },
-  });
-});
+/** Site settings change rarely; a 5s cache keeps chat latency untouched. */
+let settingsCache = { value: null, at: 0 };
+export function clearSettingsCache() {
+  settingsCache = { value: null, at: 0 };
+}
+
+async function siteSettings(store) {
+  if (settingsCache.value && Date.now() - settingsCache.at < 5000) return settingsCache.value;
+  const value = await store.getSettings();
+  settingsCache = { value, at: Date.now() };
+  return value;
+}
+
+function wrap(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+router.get(
+  '/config',
+  wrap(async (_req, res) => {
+    let settings = {};
+    try {
+      settings = await siteSettings(await getStore());
+    } catch {}
+    res.json({
+      provider: providerStatus(provider),
+      limits: { maxInput: MAX_INPUT },
+      privacy: { notice: 'free-tier-gemini', storage: 'server-local' },
+      site: {
+        name: settings.site_name || 'ZAYA AI',
+        registrationOpen: settings.registration_open !== 'false',
+      },
+    });
+  })
+);
+
+/**
+ * Retry a busy provider a couple of times before giving up, but only while no
+ * text has reached the user (retrying after the first token would duplicate it).
+ */
+async function streamWithRetry(ctx, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let emitted = false;
+    try {
+      return await provider.stream({
+        ...ctx,
+        onDelta: (piece) => {
+          emitted = true;
+          ctx.onDelta(piece);
+        },
+      });
+    } catch (err) {
+      lastError = err;
+      // A daily quota will not free up in two seconds: only a per-minute burst is worth retrying.
+      const busy = err?.code === 'RATE_LIMIT' && !isDailyQuota(err);
+      const worthRetrying = busy && !emitted && !ctx.signal?.aborted && attempt < attempts;
+      if (!worthRetrying) throw err;
+      const wait = Math.min(Math.max(err.retryDelayMs || 1200, 500), 6000);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Turn a provider error into what the browser shows.
+ * A daily quota exhaustion gets a reset time; everything else gets a code the
+ * UI already has friendly copy for. No provider text ever reaches the user.
+ */
+function describeFailure(err) {
+  const code = err?.code || 'PROVIDER';
+  const daily = code === 'QUOTA_DAY' || (code === 'RATE_LIMIT' && isDailyQuota(err));
+  if (daily) {
+    const { resetAt, cairoTime } = dailyResetInfo();
+    return { code: 'QUOTA_DAY', resetAt, cairoTime };
+  }
+  if (code === 'RATE_LIMIT') return { code: 'RATE_LIMIT', retryAfterMs: err?.retryDelayMs || 20_000 };
+  return { code };
+}
 
 router.post('/chat', requireAuth, async (req, res) => {
   const { conversationId, content, regenerate } = req.body || {};
@@ -111,6 +190,29 @@ router.post('/chat', requireAuth, async (req, res) => {
       if (conversationId) {
         conv = await store.getConversation(conversationId, req.user.id);
         if (!conv) return res.status(404).json({ error: 'not_found' });
+      }
+    }
+
+    /* -------------------------------------------------- 1b. caps */
+    if (!regenerate) {
+      const since = new Date(Date.now() - 86_400_000).toISOString();
+      if ((await store.countUserMessagesSince(req.user.id, since)) >= MAX_DAILY_MESSAGES) {
+        return res.status(429).json({
+          error: 'daily_limit',
+          message: `Daily message limit reached (${MAX_DAILY_MESSAGES}). It resets within 24 hours.`,
+        });
+      }
+      if (conv && (await store.countMessages(conv.id)) >= MAX_MESSAGES_PER_CONVERSATION) {
+        return res.status(400).json({
+          error: 'conversation_full',
+          message: 'This conversation reached its message limit. Start a new chat to keep going.',
+        });
+      }
+      if (!conv && (await store.countConversations(req.user.id)) >= MAX_CONVERSATIONS_PER_USER) {
+        return res.status(400).json({
+          error: 'conversation_limit',
+          message: 'Conversation limit reached. Delete an old chat to start a new one.',
+        });
       }
     }
 
@@ -166,13 +268,16 @@ router.post('/chat', requireAuth, async (req, res) => {
     };
     res.on('close', onClose);
 
-    const messages = [{ role: 'system', content: req.user.system_prompt?.trim() || DEFAULT_SYSTEM }, ...history];
-    const modelOverride = await pickModel(store, userText);
+    const settings = await siteSettings(store);
+    const systemPrompt =
+      req.user.system_prompt?.trim() || settings.default_system_prompt?.trim() || DEFAULT_SYSTEM;
+    const messages = [{ role: 'system', content: systemPrompt }, ...history];
+    const modelOverride = (await pickModel(store, userText)) || settings.default_model?.trim() || null;
     let text = '';
 
     /* -------------------------------------------------------- 4. stream */
     try {
-      const result = await provider.stream({
+      const result = await streamWithRetry({
         messages,
         signal: controller.signal,
         model: modelOverride || undefined,
@@ -194,11 +299,13 @@ router.post('/chat', requireAuth, async (req, res) => {
         await store.updateMessage(assistantRow.id, { content: text, status: 'stopped' });
         await store.touchConversation(conv.id);
       } else {
-        const code = err?.code || 'PROVIDER';
+        const failure = describeFailure(err);
         // Never log prompt/response text: code and status only.
-        console.error(`[zaya] chat failed code=${code} status=${err?.status || '-'} provider=${provider.name}`);
+        console.error(
+          `[zaya] chat failed code=${failure.code} status=${err?.status || '-'} provider=${provider.name}`
+        );
         await store.updateMessage(assistantRow.id, { content: text, status: 'error' });
-        sse(res, { type: 'error', code });
+        sse(res, { type: 'error', ...failure });
       }
     } finally {
       res.off('close', onClose);
