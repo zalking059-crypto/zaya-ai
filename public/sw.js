@@ -1,6 +1,6 @@
 /* ZAYA AI service worker: offline shell + fast repeat loads.
    API calls are never cached - chat must always hit the network. */
-const VERSION = 'zaya-v1';
+const VERSION = 'zaya-v2';
 const SHELL = [
   '/',
   '/index.html',
@@ -51,6 +51,24 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('/index.html').then((r) => r || Response.error()))
+    );
+    return;
+  }
+
+  // Code and styles: network first, so a deploy is never masked by a stale
+  // cache. Other assets (images, vendor bundle) stay cache-first.
+  const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
+  if (isCode) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(request, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(request).then((r) => r || Response.error()))
     );
     return;
   }
