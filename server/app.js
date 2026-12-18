@@ -6,6 +6,7 @@ import { attachUser } from './auth.js';
 import authRoutes from './routes/auth.js';
 import conversationRoutes from './routes/conversations.js';
 import chatRoutes from './routes/chat.js';
+import adminRoutes from './routes/admin.js';
 
 const app = express();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -42,6 +43,42 @@ app.use((req, res, next) => {
 /* ------------------------------------------------------------- middleware */
 app.use(express.json({ limit: '1mb' }));
 
+/**
+ * CSRF guard: the session cookie is SameSite=Lax, and every state-changing
+ * request must additionally come from this origin. Browsers always send Origin
+ * on cross-site POSTs, so a mismatch is rejected before it reaches a route.
+ * Requests with no Origin/Referer (curl, same-origin form posts, server-to-
+ * server) are allowed - they cannot carry a victim's cookie from elsewhere.
+ */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+app.use((req, res, next) => {
+  if (SAFE_METHODS.has(req.method)) return next();
+
+  const origin = req.headers.origin;
+  const referer = req.headers.referer;
+  const host = req.headers.host || '';
+  const sameHost = (value) => {
+    if (!value) return true;
+    try {
+      return new URL(value).host === host;
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin && !sameHost(origin)) {
+    return res.status(403).json({ error: 'csrf', message: 'Cross-origin request blocked' });
+  }
+  if (!origin && referer && !sameHost(referer)) {
+    return res.status(403).json({ error: 'csrf', message: 'Cross-origin request blocked' });
+  }
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return res.status(403).json({ error: 'csrf', message: 'Cross-origin request blocked' });
+  }
+  next();
+});
+
 // Tiny cookie parser - avoids another dependency.
 app.use((req, _res, next) => {
   const header = req.headers.cookie || '';
@@ -66,9 +103,20 @@ app.use(attachUser);
 app.use('/api', authRoutes);
 app.use('/api', conversationRoutes);
 app.use('/api', chatRoutes);
+app.use(adminRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'zaya-ai', time: new Date().toISOString() });
+});
+
+/**
+ * Wake-up probe. Deliberately touches no database and no provider, so it answers
+ * as soon as the process is listening - the browser uses it to tell "the server
+ * is waking up" apart from "the server is ready".
+ */
+app.get('/api/ping', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, t: Date.now() });
 });
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
