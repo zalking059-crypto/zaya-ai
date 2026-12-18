@@ -4,6 +4,9 @@ import { getStore } from '../store/index.js';
 
 const router = express.Router();
 
+// Kept in step with server/routes/chat.js: one account cannot grow without bound.
+const MAX_CONVERSATIONS_PER_USER = Number(process.env.MAX_CONVERSATIONS_PER_USER || 200);
+
 const shape = (c) => ({
   id: c.id,
   title: c.title,
@@ -27,6 +30,12 @@ router.post(
   requireAuth,
   wrap(async (req, res) => {
     const store = await getStore();
+    if ((await store.countConversations(req.user.id)) >= MAX_CONVERSATIONS_PER_USER) {
+      return res.status(400).json({
+        error: 'conversation_limit',
+        message: 'Conversation limit reached. Delete an old chat to start a new one.',
+      });
+    }
     const title =
       typeof req.body?.title === 'string' && req.body.title.trim() ? req.body.title.trim() : 'New chat';
     const conv = await store.createConversation(req.user.id, title.slice(0, 120));
