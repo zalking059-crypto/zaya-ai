@@ -105,18 +105,6 @@ export function createSqliteStore() {
     async linkGoogleAccount(userId, googleId) {
       return db.linkGoogleAccount(userId, googleId);
     },
-    async addImage(payload) {
-      return db.addImage(payload);
-    },
-    async getImage(id) {
-      return db.getImage(id);
-    },
-    async countImagesSince(userId, sinceIso) {
-      return db.countImagesSince(userId, sinceIso);
-    },
-    async countImages() {
-      return db.countImages();
-    },
     async renewSession(token, days) {
       return db.renewSession(token, days);
     },
