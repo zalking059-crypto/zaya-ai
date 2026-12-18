@@ -14,6 +14,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { getStore } from '../store/index.js';
 import { issueSession, publicUser, COOKIE_NAME } from '../auth.js';
+import { logAccessEvent } from '../visits.js';
 import { hit, WINDOWS } from '../ratelimit.js';
 import { validEmail, normalizeEmail } from '../validate.js';
 
@@ -165,6 +166,7 @@ router.get(
     const previous = req.cookies?.[COOKIE_NAME];
     if (previous) await store.deleteSession(previous);
     await issueSession(res, user.id);
+    logAccessEvent(req, { user, kind: 'login', path: '/login/google' });
     if (user.is_admin) await store.logAdminLogin({ userId: user.id, email: user.email, ip });
 
     res.redirect('/');
