@@ -74,7 +74,7 @@ await step('auth screen renders (Arabic, dark)', async () => {
 
 await step('register a new account', async () => {
   await page.click('[data-auth-tab="register"]');
-  await page.fill('input[name="name"]', 'زياد أحمد');
+  await page.fill('input[name="name"]', 'Test User');
   await page.fill('input[name="email"]', email);
   await page.fill('input[name="password"]', password);
   await page.click('#auth-submit');
