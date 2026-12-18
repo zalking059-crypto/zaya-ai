@@ -38,6 +38,7 @@
   <button class="adm-tab is-active" data-tab="stats" data-i18n="adm.stats">الإحصائيات</button>
   <button class="adm-tab" data-tab="users" data-i18n="adm.users">المستخدمون</button>
   <button class="adm-tab" data-tab="convs" data-i18n="adm.convs">المحادثات</button>
+  <button class="adm-tab" data-tab="visits" data-i18n="adm.visits">الزيارات</button>
   <button class="adm-tab" data-tab="settings" data-i18n="adm.settings">إعدادات الموقع</button>
 </nav>
 
@@ -91,6 +92,32 @@
       <p class="muted" id="conv-view-owner"></p>
       <div class="thread-read" id="conv-view-thread"></div>
     </div>
+  </section>
+
+  <!-- VISITS -->
+  <section class="adm-panel is-hidden" data-panel="visits">
+    <div class="cards" id="visit-cards"></div>
+    <div class="adm-card">
+      <h3 data-i18n="adm.byHour">الزيارات بالساعة (النهاردة)</h3>
+      <div id="visit-hours" class="hours"></div>
+    </div>
+    <div class="adm-toolbar adm-toolbar-visits">
+      <div class="search">
+        <svg><use href="#i-search"/></svg>
+        <input id="visit-search" data-i18n-ph="adm.searchVisits" placeholder="ابحث بالـIP أو المسار أو الإيميل">
+      </div>
+      <label class="adm-date">
+        <span data-i18n="adm.from">من</span>
+        <input type="date" id="visit-from">
+      </label>
+      <label class="adm-date">
+        <span data-i18n="adm.to">إلى</span>
+        <input type="date" id="visit-to">
+      </label>
+      <button class="btn btn-ghost" type="button" id="visit-refresh" data-i18n="adm.refresh">تحديث</button>
+      <span class="muted" id="visit-count"></span>
+    </div>
+    <div class="table-wrap"><table id="visit-table"></table></div>
   </section>
 
   <!-- SETTINGS -->
