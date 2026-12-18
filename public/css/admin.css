@@ -155,3 +155,10 @@ tr.is-deleted td:first-child { opacity: 1; }
   .hours .hour-label { font-size: 8px; }
   .adm-date { flex: 1 1 140px; }
 }
+.adm-date select {
+  border: 0; background: transparent; outline: none;
+  font: inherit; font-size: 13px; color: var(--text);
+}
+.adm-date select option { background: var(--surface); color: var(--text); }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; border: 1px solid var(--border); color: var(--text-3); }
+.tag.on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
