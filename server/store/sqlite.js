@@ -93,6 +93,15 @@ export function createSqliteStore() {
     async setSettings(patch) {
       return db.setSettings(patch);
     },
+    async logVisit(v) {
+      db.logVisit(v);
+    },
+    async listVisits(opts) {
+      return db.listVisits(opts);
+    },
+    async visitStats(opts) {
+      return db.visitStats(opts);
+    },
     async logAdminLogin(entry) {
       db.logAdminLogin(entry);
     },
