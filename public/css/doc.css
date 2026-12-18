@@ -1,0 +1,10 @@
+/* Plain documents (privacy, 404) are normal scrolling pages.
+   app.css locks the body because the chat app scrolls inside its own pane. */
+html { height: auto; }
+body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
