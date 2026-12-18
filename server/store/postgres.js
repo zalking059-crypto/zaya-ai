@@ -61,6 +61,20 @@ const SCHEMA = `
     at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS images (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id TEXT,
+    message_id      TEXT,
+    prompt          TEXT NOT NULL,
+    mime            TEXT NOT NULL,
+    width           INTEGER NOT NULL,
+    height          INTEGER NOT NULL,
+    bytes           TEXT NOT NULL,
+    byte_size       INTEGER NOT NULL,
+    created_at      TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS site_settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -81,6 +95,8 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
   CREATE INDEX IF NOT EXISTS idx_admin_logins_at ON admin_logins(at DESC);
   CREATE INDEX IF NOT EXISTS idx_conv_updated ON conversations(updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_images_user_created ON images(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_images_conv ON images(conversation_id);
 `;
 
 const nowIso = () => new Date().toISOString();
@@ -178,6 +194,29 @@ export function createPostgresStore(connectionString, options = {}) {
     },
     async deleteSession(token) {
       if (token) await q('DELETE FROM sessions WHERE token = ?', [token]);
+    },
+    async addImage({ userId, conversationId = null, messageId = null, prompt, mime, width, height, buffer }) {
+      const id = `img_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      const bytes = Buffer.from(buffer).toString('base64');
+      const createdAt = nowIso();
+      await q(
+        `INSERT INTO images (id, user_id, conversation_id, message_id, prompt, mime, width, height, bytes, byte_size, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, userId, conversationId, messageId, prompt, mime, width, height, bytes, Buffer.from(buffer).length, createdAt]
+      );
+      return { id, mime, width, height, byteSize: Buffer.from(buffer).length, createdAt };
+    },
+    getImage: (id) => one('SELECT * FROM images WHERE id = ?', [id]),
+    async countImagesSince(userId, sinceIso) {
+      const row = await one(
+        'SELECT COUNT(*) AS n FROM images WHERE user_id = ? AND created_at::timestamptz >= ?::timestamptz',
+        [userId, sinceIso]
+      );
+      return Number(row?.n || 0);
+    },
+    async countImages() {
+      const row = await one('SELECT COUNT(*) AS n FROM images');
+      return Number(row?.n || 0);
     },
     async renewSession(token, days = 30) {
       if (!token) return null;
@@ -307,7 +346,8 @@ export function createPostgresStore(connectionString, options = {}) {
         `SELECT u.id, u.email, u.name, u.created_at, u.is_admin, u.disabled, u.lang,
                 (SELECT COUNT(*) FROM conversations c WHERE c.user_id = u.id) AS conversations,
                 (SELECT COUNT(*) FROM messages m JOIN conversations c2 ON c2.id = m.conversation_id
-                   WHERE c2.user_id = u.id) AS messages
+                   WHERE c2.user_id = u.id) AS messages,
+                (SELECT COUNT(*) FROM images i WHERE i.user_id = u.id) AS images
            FROM users u
           WHERE lower(u.email) LIKE ? OR lower(u.name) LIKE ?
           ORDER BY u.created_at DESC
@@ -324,6 +364,7 @@ export function createPostgresStore(connectionString, options = {}) {
         disabled: !!Number(u.disabled),
         conversations: Number(u.conversations || 0),
         messages: Number(u.messages || 0),
+        images: Number(u.images || 0),
       }));
     },
     async setUserDisabled(id, disabled) {
