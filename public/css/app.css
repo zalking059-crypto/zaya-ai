@@ -627,14 +627,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 [data-theme="light"] .btn-google { background: #fff; }
 .auth-error { margin: 0 0 10px; min-height: 18px; color: var(--danger); font-size: 12.5px; text-align: center; }
 .composer-btns { display: flex; align-items: center; gap: 6px; }
-.img-btn {
-  display: grid; place-items: center; width: 34px; height: 34px;
-  border-radius: 10px; border: 1px solid var(--border); background: transparent;
-  color: var(--text-3); cursor: pointer;
-}
-.img-btn svg { width: 16px; height: 16px; }
-.img-btn:hover { color: var(--text); background: var(--surface-3); }
-.img-btn.is-active { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 .bubble img {
   display: block; max-width: min(100%, 420px); height: auto;
   border-radius: 12px; border: 1px solid var(--border); margin: 4px 0;
