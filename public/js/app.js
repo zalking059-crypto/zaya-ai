@@ -34,6 +34,7 @@ const el = {
   input: $('#input'),
   send: $('#send-btn'),
   stop: $('#stop-btn'),
+  imageBtn: $('#image-btn'),
   hint: $('#composer-hint'),
   privacy: $('#privacy-banner'),
   modal: $('#settings-modal'),
@@ -52,6 +53,7 @@ const state = {
   lang: localStorage.getItem(LS.lang) || 'ar',
   theme: localStorage.getItem(LS.theme) || 'dark',
   authMode: 'login',
+  imageMode: false,
   user: null,
   provider: null,
   conversations: [],
@@ -220,7 +222,20 @@ const shortModel = (model) =>
 
 function updateHint() {
   if (!el.hint) return;
+  if (state.imageMode) {
+    el.hint.textContent = t(state.lang, 'chat.imageHint');
+    return;
+  }
   el.hint.textContent = state.provider?.demo ? t(state.lang, 'chat.demoHint') : t(state.lang, 'chat.enterHint');
+}
+
+/** Image mode: the next message is an image prompt, sent with intent=image. */
+function setImageMode(on) {
+  state.imageMode = !!on;
+  el.imageBtn?.classList.toggle('is-active', state.imageMode);
+  el.imageBtn?.setAttribute('aria-pressed', state.imageMode ? 'true' : 'false');
+  if (el.input) el.input.placeholder = t(state.lang, state.imageMode ? 'chat.imagePlaceholder' : 'chat.placeholder');
+  updateHint();
 }
 
 /* ------------------------------------------------------------------ auth */
@@ -591,6 +606,9 @@ const ERROR_TEXT = {
   daily_limit: 'err.daily_limit',
   conversation_full: 'err.conversation_full',
   conversation_limit: 'err.conversation_limit',
+  IMAGE_BUSY: 'err.IMAGE_BUSY',
+  IMAGE_FAILED: 'err.IMAGE_FAILED',
+  image_daily_limit: 'err.image_daily_limit',
 };
 
 /** Formats the Cairo clock time a quota window reopens. */
@@ -615,6 +633,7 @@ function errorMessage(code, meta = {}) {
   if (code === 'QUOTA_DAY') {
     return t(lang, 'err.QUOTA_DAY').replace('{time}', meta.resetAt ? cairoTime(meta.resetAt) : '10:00');
   }
+  if (code === 'image_daily_limit') return t(lang, 'err.image_daily_limit');
   if (code === 'rate_limited') {
     const minutes = Math.max(1, Math.ceil((Number(meta.retryAfter) || 60) / 60));
     return t(lang, 'err.rate_limited').replace('{mins}', String(minutes));
@@ -631,11 +650,13 @@ async function sendMessage(rawText) {
   autosize();
   showEmpty(false);
 
+  const asImage = state.imageMode;
   const userMsg = { role: 'user', content: text, createdAt: new Date().toISOString() };
   state.messages.push(userMsg);
   el.thread.appendChild(messageEl(userMsg));
+  if (asImage) setImageMode(false);
 
-  await runStream({ text, regenerate: false });
+  await runStream({ text, regenerate: false, intent: asImage ? 'image' : null });
 }
 
 async function regenerate() {
@@ -652,7 +673,7 @@ async function regenerate() {
   await runStream({ text: null, regenerate: true });
 }
 
-async function runStream({ text = null, regenerate: flag = false }) {
+async function runStream({ text = null, regenerate: flag = false, intent = null }) {
   state.streaming = true;
   updateStreamingUI();
   const controller = new AbortController();
@@ -700,6 +721,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
       conversationId: state.activeId,
       content: text,
       regenerate: flag,
+      intent,
       signal: controller.signal,
       onEvent: (ev) => {
         if (ev.type === 'start') {
@@ -894,6 +916,7 @@ function wireEvents() {
     sendMessage(el.input.value);
   });
   el.stop.addEventListener('click', stopStreaming);
+  el.imageBtn?.addEventListener('click', () => setImageMode(!state.imageMode));
 
   el.input.addEventListener('input', autosize);
   el.input.addEventListener('keydown', (e) => {
