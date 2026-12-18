@@ -387,3 +387,39 @@ h1, h2, h3 { letter-spacing: -0.015em; line-height: 1.25; }
   .topbar .icon-btn { width: 36px; height: 36px; }
   .conv-title { font-size: 13.5px; }
 }
+
+
+/* ------------------------------------------------------- button loading */
+/* Every async button gets a real spinner: label stays in the DOM (so the
+   button keeps its width) but is hidden, and a ring spins in its place. */
+.btn.is-loading,
+.icon-btn.is-loading,
+.send-btn.is-loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+.btn.is-loading > *,
+.icon-btn.is-loading > *,
+.send-btn.is-loading > * { opacity: 0; }
+.btn.is-loading::after,
+.icon-btn.is-loading::after,
+.send-btn.is-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  color: var(--accent);
+  animation: zaya-spin 0.7s linear infinite;
+}
+@keyframes zaya-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .btn.is-loading::after,
+  .icon-btn.is-loading::after,
+  .send-btn.is-loading::after { animation-duration: 1.6s; }
+}
