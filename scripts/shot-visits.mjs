@@ -64,6 +64,21 @@ const info = await page.evaluate(() => {
 });
 console.log(JSON.stringify(info, null, 1));
 
+
+// sign-ins only: the filter that answers "who logged in"
+await page.selectOption('#visit-kind', 'login');
+await page.waitForTimeout(1200);
+const loginRows = await page.evaluate(() =>
+  [...document.querySelectorAll('#visit-table tbody tr')].map((tr) =>
+    [...tr.querySelectorAll('td')].map((td) => td.textContent.trim())
+  )
+);
+console.log('login-filter rows:', JSON.stringify(loginRows));
+await page.screenshot({ path: `${OUT}/admin-visits-logins-only.png`, fullPage: true });
+shots.push('admin-visits-logins-only.png');
+await page.selectOption('#visit-kind', '');
+await page.waitForTimeout(800);
+
 await page.screenshot({ path: `${OUT}/admin-visits-ar-dark.png` });
 await page.screenshot({ path: `${OUT}/admin-visits-ar-dark-full.png`, fullPage: true });
 shots.push('admin-visits-ar-dark.png', 'admin-visits-ar-dark-full.png');
