@@ -82,6 +82,24 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
   CREATE INDEX IF NOT EXISTS idx_admin_logins_at ON admin_logins(at DESC);
   CREATE INDEX IF NOT EXISTS idx_conv_updated ON conversations(updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS visits (
+    id         TEXT PRIMARY KEY,
+    at         TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    ip         TEXT,
+    user_agent TEXT,
+    device     TEXT,
+    browser    TEXT,
+    os         TEXT,
+    country    TEXT,
+    referrer   TEXT,
+    user_id    TEXT,
+    visitor    TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_visits_at ON visits(at DESC);
+  CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits(visitor, at DESC);
 `;
 
 const nowIso = () => new Date().toISOString();
@@ -433,6 +451,72 @@ export function createPostgresStore(connectionString, options = {}) {
     },
     async listAdminLogins(limit = 50) {
       return q('SELECT email, ip, at FROM admin_logins ORDER BY at DESC LIMIT ?', [limit]);
+    },
+    async logVisit(v) {
+      await q(
+        `INSERT INTO visits (id, at, path, ip, user_agent, device, browser, os, country, referrer, user_id, visitor)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [v.id, v.at, v.path, v.ip, v.userAgent, v.device, v.browser, v.os, v.country, v.referrer, v.userId, v.visitor]
+      );
+    },
+    async listVisits({ search = '', from = null, to = null, limit = 300 } = {}) {
+      const where = [];
+      const params = [];
+      if (from) {
+        where.push('v.at >= ?');
+        params.push(from);
+      }
+      if (to) {
+        where.push('v.at <= ?');
+        params.push(to);
+      }
+      if (search) {
+        const like = `%${search}%`;
+        where.push(
+          '(v.path ILIKE ? OR v.ip ILIKE ? OR v.device ILIKE ? OR v.browser ILIKE ? OR v.os ILIKE ? OR v.country ILIKE ? OR u.email ILIKE ?)'
+        );
+        params.push(like, like, like, like, like, like, like);
+      }
+      const rows = await q(
+        `SELECT v.*, u.email FROM visits v LEFT JOIN users u ON u.id = v.user_id
+         ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+         ORDER BY v.at DESC LIMIT ?`,
+        [...params, limit]
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        at: r.at,
+        path: r.path,
+        ip: r.ip || '',
+        device: r.device || '',
+        browser: r.browser || '',
+        os: r.os || '',
+        country: r.country || '',
+        referrer: r.referrer || '',
+        email: r.email || null,
+        visitor: r.visitor,
+      }));
+    },
+    async visitStats({ dayStart, weekStart }) {
+      const total = await one('SELECT COUNT(*) AS n FROM visits');
+      const today = await one(
+        'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u, COUNT(user_id) AS s FROM visits WHERE at >= ?',
+        [dayStart]
+      );
+      const week = await one(
+        'SELECT COUNT(*) AS n, COUNT(DISTINCT visitor) AS u FROM visits WHERE at >= ?',
+        [weekStart]
+      );
+      const todayRows = await q('SELECT at FROM visits WHERE at >= ? ORDER BY at LIMIT 20000', [dayStart]);
+      return {
+        total: Number(total?.n || 0),
+        today: Number(today?.n || 0),
+        todayVisitors: Number(today?.u || 0),
+        todaySignedIn: Number(today?.s || 0),
+        week: Number(week?.n || 0),
+        weekVisitors: Number(week?.u || 0),
+        todayTimes: todayRows.map((r) => r.at),
+      };
     },
     async setAdminByEmail(email, value = true) {
       await q('UPDATE users SET is_admin = ? WHERE lower(email) = ?', [value ? 1 : 0, String(email).toLowerCase()]);
