@@ -220,6 +220,7 @@ function record(req) {
     country: countryFromHeaders(req),
     referrer: String(req.headers.referer || '').slice(0, 300),
     userId: req.user?.id || null,
+    kind: 'page',
     visitor: crypto.createHash('sha256').update(`${ip}|${userAgent}`).digest('hex').slice(0, 16),
   };
 
@@ -227,6 +228,39 @@ function record(req) {
   getStore()
     .then((store) => store.logVisit(row))
     .catch(() => {});
+}
+
+/**
+ * Records a sign-in or a new account: who, when, from which IP and device.
+ * Called by the auth routes after the session is issued, so it never changes
+ * how signing in behaves - a logging failure is swallowed.
+ */
+export function logAccessEvent(req, { user, kind, path }) {
+  try {
+    const ip = clientIp(req);
+    const userAgent = String(req.headers['user-agent'] || '').slice(0, 300);
+    const { device, browser, os } = classifyUA(userAgent);
+    const row = {
+      id: `vis_${crypto.randomBytes(9).toString('base64url')}`,
+      at: new Date().toISOString(),
+      path: path || (kind === 'signup' ? '/register' : '/login'),
+      ip,
+      userAgent,
+      device,
+      browser,
+      os,
+      country: countryFromHeaders(req),
+      referrer: String(req.headers.referer || '').slice(0, 300),
+      userId: user?.id || null,
+      kind: kind === 'signup' ? 'signup' : 'login',
+      visitor: crypto.createHash('sha256').update(`${ip}|${userAgent}`).digest('hex').slice(0, 16),
+    };
+    getStore()
+      .then((store) => store.logVisit(row))
+      .catch(() => {});
+  } catch {
+    /* never break sign-in */
+  }
 }
 
 export function visitLogger() {
