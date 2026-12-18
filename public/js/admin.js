@@ -77,6 +77,15 @@ const STR = {
     'adm.guest': 'زائر',
     'adm.hour': 'الساعة',
     'adm.refreshed': 'اتحدّث',
+    'adm.kind': 'النوع',
+    'adm.kindAll': 'الكل',
+    'adm.kindLogin': 'تسجيل دخول',
+    'adm.kindSignup': 'حساب جديد',
+    'adm.kindPage': 'زيارة',
+    'adm.loginsToday': 'تسجيل دخول النهاردة',
+    'adm.signupsToday': 'حسابات جديدة النهاردة',
+    'adm.loginsTotal': 'إجمالي تسجيل الدخول',
+    'adm.loginsWeek': 'تسجيل دخول الأسبوع',
     'adm.error': 'حصل خطأ',
     'adm.noAccess': 'الصفحة غير موجودة',
     'adm.lang': 'EN',
@@ -157,6 +166,15 @@ const STR = {
     'adm.guest': 'Guest',
     'adm.hour': 'Hour',
     'adm.refreshed': 'Refreshed',
+    'adm.kind': 'Type',
+    'adm.kindAll': 'All',
+    'adm.kindLogin': 'Sign-in',
+    'adm.kindSignup': 'New account',
+    'adm.kindPage': 'Page view',
+    'adm.loginsToday': 'Sign-ins today',
+    'adm.signupsToday': 'New accounts today',
+    'adm.loginsTotal': 'Total sign-ins',
+    'adm.loginsWeek': 'Sign-ins this week',
     'adm.error': 'Something went wrong',
     'adm.noAccess': 'Not found',
     'adm.lang': 'ع',
@@ -171,6 +189,7 @@ const state = {
   convs: [],
   visits: [],
   visitStats: null,
+  visitKind: '',
   visitsLoaded: false,
   settings: {},
 };
@@ -382,10 +401,12 @@ function renderVisitCards(stats) {
   const cards = [
     [stats.today, t('adm.visitsToday')],
     [stats.todayVisitors, t('adm.visitorsToday')],
+    [stats.loginsToday, t('adm.loginsToday')],
+    [stats.signupsToday, t('adm.signupsToday')],
     [stats.week, t('adm.visitsWeek')],
     [stats.weekVisitors, t('adm.visitorsWeek')],
     [stats.total, t('adm.visitsTotal')],
-    [stats.todaySignedIn, t('adm.signedInToday')],
+    [stats.loginsTotal, t('adm.loginsTotal')],
   ];
   $('#visit-cards').innerHTML = cards
     .map(([n, l]) => `<div class="stat"><span class="n">${esc(n ?? 0)}</span><span class="l">${esc(l)}</span></div>`)
@@ -404,21 +425,28 @@ function renderVisitCards(stats) {
     .join('');
 }
 
+function kindTag(kind) {
+  if (kind === 'login') return `<span class="tag on">${esc(t('adm.kindLogin'))}</span>`;
+  if (kind === 'signup') return `<span class="tag on">${esc(t('adm.kindSignup'))}</span>`;
+  return `<span class="tag">${esc(t('adm.kindPage'))}</span>`;
+}
+
 function renderVisits() {
   const stats = state.visitStats;
   if (stats) renderVisitCards(stats);
   $('#visit-count').textContent = String(state.visits.length);
   $('#visit-table').innerHTML = `
     <thead><tr>
-      <th>${esc(t('adm.time'))}</th><th>${esc(t('adm.page'))}</th><th>${esc(t('adm.device'))}</th>
-      <th>${esc(t('adm.browser'))}</th><th>${esc(t('adm.os'))}</th><th>${esc(t('adm.country'))}</th>
-      <th>IP</th><th>${esc(t('adm.visitor'))}</th>
+      <th>${esc(t('adm.time'))}</th><th>${esc(t('adm.kind'))}</th><th>${esc(t('adm.page'))}</th>
+      <th>${esc(t('adm.device'))}</th><th>${esc(t('adm.browser'))}</th><th>${esc(t('adm.os'))}</th>
+      <th>${esc(t('adm.country'))}</th><th>IP</th><th>${esc(t('adm.visitor'))}</th>
     </tr></thead>
     <tbody>${
       state.visits
         .map(
           (v) => `<tr>
         <td class="nowrap">${esc(fmtDate(v.at))}</td>
+        <td>${kindTag(v.kind)}</td>
         <td class="email">${esc(v.path)}</td>
         <td>${esc(v.device || '—')}</td>
         <td>${esc(v.browser || '—')}</td>
@@ -428,7 +456,7 @@ function renderVisits() {
         <td class="email">${esc(v.email || t('adm.guest'))}</td>
       </tr>`
         )
-        .join('') || `<tr><td colspan="8" class="muted">${esc(t('adm.empty'))}</td></tr>`
+        .join('') || `<tr><td colspan="9" class="muted">${esc(t('adm.empty'))}</td></tr>`
     }</tbody>`;
 }
 
@@ -440,6 +468,7 @@ async function loadVisits() {
   if (search) params.set('search', search);
   if (from) params.set('from', from);
   if (to) params.set('to', to);
+  if (state.visitKind) params.set('kind', state.visitKind);
   try {
     const data = await api(`/api/admin/visits${params.toString() ? `?${params}` : ''}`);
     state.visits = data.visits;
@@ -543,6 +572,10 @@ function wire() {
   $('#visit-search').addEventListener('input', () => {
     clearTimeout(visitTimer);
     visitTimer = setTimeout(loadVisits, 250);
+  });
+  $('#visit-kind').addEventListener('change', (e) => {
+    state.visitKind = e.target.value;
+    loadVisits();
   });
   $('#visit-from').addEventListener('change', loadVisits);
   $('#visit-to').addEventListener('change', loadVisits);
