@@ -55,7 +55,15 @@ npm run e2e          # full browser test + screenshots (server must be running)
 | `GROQ_API_KEY` | fallback provider key | empty |
 | `GROQ_MODEL` | fallback model | `qwen3.8-27b` |
 | `AI_MAX_TOKENS` | max reply tokens | `2048` |
-| `COOKIE_SECURE` | `1` when served over HTTPS | `0` |
+| `COOKIE_SECURE` | `1` when served over HTTPS (auto in production) | `0` |
+| `SESSION_DAYS` | session lifetime, sliding | `30` |
+| `ADMIN_EMAIL` | the account promoted to admin at startup | `zalking059@gmail.com` |
+| `DATABASE_URL` | Postgres (Neon) connection string | empty → SQLite |
+| `PG_POOL_MAX` | Postgres pool size | `5` |
+| `MAX_CONTEXT_MESSAGES` | messages sent to the model per request | `24` |
+| `MAX_MESSAGES_PER_CONVERSATION` | stored messages per chat | `400` |
+| `MAX_CONVERSATIONS_PER_USER` | chats per account | `200` |
+| `MAX_DAILY_MESSAGES` | user messages per account per 24h | `300` |
 
 **Provider order**
 
@@ -156,10 +164,64 @@ zaya-ai/
 | `DELETE` | `/api/conversations/:id` | delete |
 | `POST` | `/api/chat` | stream a reply (SSE: `user`, `start`, `delta`, `done`, `error`) |
 
-## 8. Known limits
+## 8. Security
 
-- Single-instance SQLite: fine for personal/small-team use, not for horizontal scaling.
+What the server enforces (all of it server-side; the browser copy is only a hint):
+
+| Area | Rule |
+| --- | --- |
+| Passwords | bcrypt hash (cost 10). Minimum 8 characters with a letter and a digit. Never returned by any endpoint, never logged, not visible to the admin panel. |
+| Sessions | 256-bit random token in an `httpOnly`, `SameSite=Lax` cookie, `Secure` in production. Stored server-side, so logout and account disabling revoke them. Sliding 30-day expiry, renewed at most once an hour. A new token is issued on every sign-in (no session fixation). |
+| CSRF | `SameSite=Lax` plus an Origin/Referer/`Sec-Fetch-Site` check on every non-GET request. Cross-site writes get `403 csrf`. |
+| Rate limits | Register: 5/hour per IP, 3/hour per email. Sign-in: 30/15min per IP, 10/15min per email. Chat: 20/minute per account. Admin API: 60/minute. |
+| Lockout | 5 failed sign-ins for the same email + IP locks that pair for 15 minutes (`429` + `Retry-After`). Wrong password and unknown email return the same message, so accounts cannot be enumerated. |
+| Ownership | Every conversation route looks the conversation up **by id and user id**. Another account gets `404`, never someone else's chat. |
+| Admin | `/admin` and `/api/admin/*` answer `404` to anyone who is not an admin. Admin sign-ins are recorded (email, IP, time). Admin accounts cannot be disabled or deleted from the panel. |
+| Input | Message length cap (8000), JSON body cap (1 MB), email format and length validation, `X-Content-Type-Options`, `X-Frame-Options: DENY`, a strict CSP, and no secrets in any response. |
+
+Rate-limit state lives in process memory: correct for the current single-instance
+deployment, and the keys are the same if it ever moves to Redis.
+
+## 9. Scaling without a rewrite
+
+The app was built so growth changes configuration, not structure.
+
+1. **Storage is already a layer.** `server/store/index.js` picks SQLite or Postgres
+   from `DATABASE_URL`; both engines expose the same async interface
+   (`listUsers`, `addMessage`, `adminStats`, ...). Adding a third engine means one
+   more file, no route changes.
+2. **Indexes.** Postgres ships with indexes for the hot paths:
+   `messages(conversation_id, seq)`, `conversations(user_id, updated_at DESC)`,
+   `conversations(updated_at DESC)`, `sessions(user_id)`, `sessions(expires_at)`,
+   `messages(role, created_at)`, `messages(created_at)`, `admin_logins(at DESC)`,
+   plus the unique index on `users(email)`.
+3. **Caps per account.** Context (`MAX_CONTEXT_MESSAGES`), messages per chat,
+   chats per account, and messages per day are all environment variables, so load
+   can be turned down without a deploy of new code.
+4. **Connection pooling for Neon.** One small pool (`PG_POOL_MAX`, default 5) with
+   10s idle timeout and a 15s connect timeout, pointed at the pooled connection
+   string (`...-pooler...`). Neon's pooler multiplexes; the app does not need its own.
+5. **Second provider.** `server/providers/index.js` builds a chain from environment
+   variables. Set `GROQ_API_KEY` and Groq becomes the automatic fallback; any
+   OpenAI-compatible endpoint is one entry in `buildLinks()`. Every provider speaks
+   the same stream shape, so routes never learn provider names.
+6. **Cheaper model.** `GEMINI_MODEL` / `GEMINI_ESCALATE_MODEL`, or the admin panel's
+   default model, switch models with no code change.
+7. **Migration path.** SQLite → Postgres is a copy of rows in FK order
+   (users → conversations → messages → sessions). Nothing in the app holds local state
+   except the in-memory rate-limit buckets and the 5-second site-settings cache.
+8. **Backups.** Neon keeps point-in-time restore on its own plans; for SQLite, copy
+   `data/zaya.db` (WAL mode: copy the `-wal` file too, or run `VACUUM INTO`).
+9. **Multiple instances.** Everything is already stateless except the rate-limit
+   buckets and the settings cache. Move those two to Redis/Postgres before adding a
+   second instance, and keep the admin panel on one instance or make its log writes
+   append-only.
+
+## 10. Known limits
+
+- SQLite is single-instance only; production runs on Postgres (Neon).
 - No email verification or password reset yet (no mail service is configured).
+- Rate limits are per process (see section 9, item 9).
 - The no-key demo lane is a shared public service: expect rate limits and occasional errors.
 - Gemini/Groq calls are implemented against their documented OpenAI-compatible APIs but
   have not been executed here, because no API key exists in this environment.
