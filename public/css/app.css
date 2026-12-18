@@ -614,6 +614,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 #input::placeholder { color: var(--text-3); opacity: 0.75; }
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 0 2px; }
 .hint { font-size: 11px; color: var(--text-3); opacity: 0.85; }
+.btn-google {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; height: 46px; margin: 4px 0 14px;
+  border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text);
+  font-size: 14px; font-weight: 650; text-decoration: none;
+  transition: background .15s ease, border-color .15s ease;
+}
+.btn-google:hover { background: var(--surface-3); border-color: var(--accent-line); }
+.btn-google svg { width: 18px; height: 18px; }
+[data-theme="light"] .btn-google { background: #fff; }
+.auth-error { margin: 0 0 10px; min-height: 18px; color: var(--danger); font-size: 12.5px; text-align: center; }
 .composer-btns { display: flex; align-items: center; gap: 6px; }
 .img-btn {
   display: grid; place-items: center; width: 34px; height: 34px;
