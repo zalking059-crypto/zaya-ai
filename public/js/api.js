@@ -83,6 +83,23 @@ export const api = {
 
   upload: (payload) => request('/api/upload', { method: 'POST', body: payload }),
 
+  transcribe: (audio, mime) => request('/api/voice/transcribe', { method: 'POST', body: { audio, mime } }),
+
+  async speak(text) {
+    const res = await fetch('/api/voice/speak', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) {
+      const err = new Error('tts');
+      err.code = 'TTS';
+      throw err;
+    }
+    return res.blob();
+  },
+
   async chatStream({ conversationId, content, regenerate = false, fileId = null, signal, onEvent }) {
     const res = await fetch('/api/chat', {
       method: 'POST',
