@@ -973,18 +973,21 @@ function errorMessage(code, meta = {}) {
 
 async function sendMessage(rawText) {
   const text = String(rawText || '').trim();
-  if (!text || state.streaming) return;
+  const file = pendingFile;
+  if ((!text && !file) || state.streaming) return;
   if (!el.privacy.classList.contains('is-hidden')) ackPrivacy();
 
   el.input.value = '';
   autosize();
   showEmpty(false);
 
-  const userMsg = { role: 'user', content: text, createdAt: new Date().toISOString() };
+  const shown = file ? `${text}\n\n[مرفق: ${file.name}]`.trim() : text;
+  const userMsg = { role: 'user', content: shown, createdAt: new Date().toISOString() };
   state.messages.push(userMsg);
   el.thread.appendChild(messageEl(userMsg));
+  setPendingFile(null);
 
-  await runStream({ text, regenerate: false });
+  await runStream({ text, regenerate: false, fileId: file?.id || null });
 }
 
 async function regenerate() {
@@ -1001,7 +1004,7 @@ async function regenerate() {
   await runStream({ text: null, regenerate: true });
 }
 
-async function runStream({ text = null, regenerate: flag = false }) {
+async function runStream({ text = null, regenerate: flag = false, fileId = null }) {
   state.streaming = true;
   updateStreamingUI();
   const controller = new AbortController();
@@ -1049,6 +1052,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
       conversationId: state.activeId,
       content: text,
       regenerate: flag,
+      fileId,
       signal: controller.signal,
       onEvent: (ev) => {
         if (ev.type === 'start') {
@@ -1094,6 +1098,66 @@ function stopStreaming() {
  * The PDF chip fills the input with the phrasing the server recognises, so the
  * user only adds a topic. It never sends anything by itself.
  */
+/* ------------------------------------------------------- attachments */
+/**
+ * One file can ride along with the next message. It is uploaded first (so the
+ * server can check type and size), then its id is sent with the message.
+ */
+let pendingFile = null;
+
+function setPendingFile(file) {
+  pendingFile = file;
+  const chip = $('#attach-chip');
+  const name = $('#attach-name');
+  if (!chip || !name) return;
+  if (file) {
+    name.textContent = `${file.name} · ${formatBytes(file.sizeBytes)}`;
+    chip.classList.remove('is-hidden');
+  } else {
+    chip.classList.add('is-hidden');
+    name.textContent = '';
+  }
+}
+
+function wireAttach() {
+  const btn = $('#attach-btn');
+  const input = $('#attach-input');
+  const remove = $('#attach-remove');
+  if (!btn || !input) return;
+
+  btn.addEventListener('click', () => {
+    if (state.streaming) return;
+    input.click();
+  });
+
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      addNotice(el.thread, t(state.lang, 'chat.fileTooBig'), '');
+      return;
+    }
+    btn.classList.add('is-busy');
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const row = await api.upload({ name: file.name, mime: file.type || 'application/octet-stream', data });
+      setPendingFile({ id: row.id, name: row.name, kind: row.kind, sizeBytes: row.sizeBytes });
+    } catch (err) {
+      addNotice(el.thread, err?.message || t(state.lang, 'chat.fileFailed'), '');
+    } finally {
+      btn.classList.remove('is-busy');
+    }
+  });
+
+  remove?.addEventListener('click', () => setPendingFile(null));
+}
+
 function wirePdfChip() {
   const chip = $('#pdf-chip');
   if (!chip) return;
@@ -1536,6 +1600,7 @@ async function boot() {
   setAuthMode('login');
   wireEvents();
   wirePdfChip();
+  wireAttach();
   wirePwa();
   registerSW();
   updateStreamingUI();
