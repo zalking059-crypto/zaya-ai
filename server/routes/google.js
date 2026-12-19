@@ -52,8 +52,13 @@ function setStateCookie(res, value) {
   });
 }
 
+/** Google sign-in is switched off: every OAuth entry point answers 410. */
+const retired = (res) =>
+  res.status(410).json({ error: 'google_signin_retired', message: 'Google sign-in is switched off.' });
+
 /** Step 1: send the browser to Google. */
 router.get('/auth/google', (req, res) => {
+  return retired(res);
   if (!googleEnabled()) {
     return res.status(503).json({ error: 'google_not_configured', message: 'Google sign-in is not configured yet.' });
   }
@@ -87,6 +92,7 @@ router.get('/auth/google', (req, res) => {
 router.get(
   '/auth/app-exchange',
   wrap(async (req, res) => {
+    return retired(res);
     const code = String(req.query.code || '');
     if (!code) return res.redirect('/?login_error=oauth_code');
     const store = await getStore();
@@ -107,6 +113,7 @@ router.get(
 router.get(
   '/auth/google/callback',
   wrap(async (req, res) => {
+    return retired(res);
     if (!googleEnabled()) {
       return res.status(503).json({ error: 'google_not_configured', message: 'Google sign-in is not configured yet.' });
     }
