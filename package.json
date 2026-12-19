@@ -16,8 +16,11 @@
     "build": "node scripts/build-vendor.mjs && node scripts/gen-icons.mjs"
   },
   "dependencies": {
+    "arabic-persian-reshaper": "^1.1.0",
     "bcryptjs": "^2.4.3",
+    "bidi-js": "^1.1.0",
     "express": "^4.21.2",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
