@@ -54,6 +54,13 @@ const SCHEMA = `
     created_at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS app_login_codes (
+    code       TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at    TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS admin_logins (
     id      TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -179,6 +186,22 @@ export function createPostgresStore(connectionString, options = {}) {
         [id, String(email).trim().toLowerCase(), String(name).trim(), passwordHash, googleId, lang, theme, nowIso()]
       );
       return row;
+    },
+    async createAppLoginCode(code, userId, ttlSeconds = 180) {
+      const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+      await q('INSERT INTO app_login_codes (code, user_id, expires_at, used_at) VALUES (?, ?, ?, NULL)', [
+        String(code),
+        String(userId),
+        expiresAt,
+      ]);
+    },
+    async consumeAppLoginCode(code) {
+      if (!code) return null;
+      const row = await one(
+        'UPDATE app_login_codes SET used_at = ? WHERE code = ? AND used_at IS NULL AND expires_at > ? RETURNING user_id',
+        [nowIso(), String(code), nowIso()]
+      );
+      return row ? row.user_id : null;
     },
     getUserByGoogleId: (googleId) => (googleId ? one('SELECT * FROM users WHERE google_id = ?', [String(googleId)]) : null),
     async linkGoogleAccount(userId, googleId) {
