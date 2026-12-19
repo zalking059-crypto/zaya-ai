@@ -227,15 +227,15 @@ function updateHint() {
 
 /* --------------------------------------------------------------- google */
 /**
- * When Google sign-in is configured on the server, the email/password form is
- * replaced by the single Google button. Until then the form stays, so nobody is
- * locked out of their account.
+ * Google sign-in is optional and always comes *after* the email/password form.
+ * The form and the tabs are never hidden: a Google outage or a missing
+ * configuration must never lock anyone out of their account.
  */
 function applyGoogleOnly(enabled) {
   if (!el.googleBtn) return;
   el.googleBtn.classList.toggle('is-hidden', !enabled);
-  el.authForm.classList.toggle('is-hidden', enabled);
-  el.tabs.classList.toggle('is-hidden', enabled);
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.toggle('is-hidden', !enabled);
   state.googleOnly = enabled;
 }
 
