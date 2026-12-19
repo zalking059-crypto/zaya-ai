@@ -9,6 +9,12 @@ export function createSqliteStore() {
     engine: 'sqlite',
     async init() {
       /* schema + migrations already applied on import of db.js */
+      db.db.exec(`CREATE TABLE IF NOT EXISTS app_login_codes (
+        code TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT
+      )`);
     },
 
     async createUser(u) {
@@ -30,6 +36,22 @@ export function createSqliteStore() {
       db.db.prepare('DELETE FROM users WHERE id = ?').run(id);
     },
 
+    async createAppLoginCode(code, userId, ttlSeconds = 180) {
+      const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+      db.db
+        .prepare('INSERT INTO app_login_codes (code, user_id, expires_at, used_at) VALUES (?, ?, ?, NULL)')
+        .run(String(code), String(userId), expiresAt);
+    },
+    async consumeAppLoginCode(code) {
+      if (!code) return null;
+      const now = new Date().toISOString();
+      const row = db.db
+        .prepare('SELECT user_id FROM app_login_codes WHERE code = ? AND used_at IS NULL AND expires_at > ?')
+        .get(String(code), now);
+      if (!row) return null;
+      db.db.prepare('UPDATE app_login_codes SET used_at = ? WHERE code = ?').run(now, String(code));
+      return row.user_id;
+    },
     async createSession(userId, days) {
       return db.createSession(userId, days);
     },
