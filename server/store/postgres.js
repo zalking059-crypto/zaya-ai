@@ -54,6 +54,19 @@ const SCHEMA = `
     created_at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS email_codes (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    salt        TEXT NOT NULL,
+    code_hash   TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    consumed_at TEXT,
+    created_at  TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, created_at DESC);
+
   CREATE TABLE IF NOT EXISTS app_login_codes (
     code       TEXT PRIMARY KEY,
     user_id    TEXT NOT NULL,
@@ -173,6 +186,10 @@ export function createPostgresStore(connectionString, options = {}) {
       await pool.query('DROP TABLE IF EXISTS images');
       await pool.query('ALTER TABLE conversations ADD COLUMN IF NOT EXISTS deleted_at TEXT');
       await pool.query("ALTER TABLE visits ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'page'");
+      // Existing accounts are treated as verified; new sign-ups are inserted
+      // with email_verified = 0 and must confirm the code sent to them.
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1');
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TEXT');
     },
     async close() {
       if (pool.end) await pool.end();
@@ -181,11 +198,57 @@ export function createPostgresStore(connectionString, options = {}) {
     async createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark' }) {
       const id = `usr_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
       const row = await one(
-        `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, privacy_ack, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?) RETURNING *`,
-        [id, String(email).trim().toLowerCase(), String(name).trim(), passwordHash, googleId, lang, theme, nowIso()]
+        `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, privacy_ack, email_verified, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?) RETURNING *`,
+        [
+          id,
+          String(email).trim().toLowerCase(),
+          String(name).trim(),
+          passwordHash,
+          googleId,
+          lang,
+          theme,
+          googleId ? 1 : 0,
+          nowIso(),
+        ]
       );
       return row;
+    },
+    async setEmailVerified(userId, verified = true) {
+      await q('UPDATE users SET email_verified = ?, email_verified_at = ? WHERE id = ?', [
+        verified ? 1 : 0,
+        verified ? nowIso() : null,
+        String(userId),
+      ]);
+    },
+    async setUserEmail(userId, email) {
+      return one('UPDATE users SET email = ? WHERE id = ? RETURNING *', [String(email).trim().toLowerCase(), String(userId)]);
+    },
+    async createEmailCode({ id, userId, salt, codeHash, expiresAt }) {
+      await q('UPDATE email_codes SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL', [nowIso(), String(userId)]);
+      await q(
+        'INSERT INTO email_codes (id, user_id, salt, code_hash, expires_at, attempts, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?)',
+        [String(id), String(userId), String(salt), String(codeHash), String(expiresAt), nowIso()]
+      );
+    },
+    async activeEmailCode(userId) {
+      return one(
+        'SELECT * FROM email_codes WHERE user_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1',
+        [String(userId), nowIso()]
+      );
+    },
+    async bumpEmailCodeAttempts(id) {
+      await q('UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?', [String(id)]);
+    },
+    async consumeEmailCode(id) {
+      await q('UPDATE email_codes SET consumed_at = ? WHERE id = ?', [nowIso(), String(id)]);
+    },
+    async countEmailCodesSince(userId, sinceIso) {
+      const row = await one('SELECT COUNT(*)::int AS n FROM email_codes WHERE user_id = ? AND created_at > ?', [
+        String(userId),
+        String(sinceIso),
+      ]);
+      return row ? Number(row.n) : 0;
     },
     async createAppLoginCode(code, userId, ttlSeconds = 180) {
       const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
