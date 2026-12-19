@@ -107,6 +107,21 @@ export function createSqliteStore() {
     async sessionUser(token) {
       return db.sessionUser(token);
     },
+    async deleteOtherSessions(userId, keepToken) {
+      if (!userId) return;
+      if (keepToken) {
+        db.db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(String(userId), String(keepToken));
+      } else {
+        db.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(String(userId));
+      }
+    },
+    async countSignupsFromIp(ip, sinceIso) {
+      if (!ip) return 0;
+      const row = db.db
+        .prepare('SELECT COUNT(*) AS n FROM users WHERE signup_ip = ? AND created_at > ?')
+        .get(String(ip), String(sinceIso));
+      return row ? Number(row.n) : 0;
+    },
     async deleteSession(token) {
       db.deleteSession(token);
     },
