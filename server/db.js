@@ -130,6 +130,10 @@ if (!userColumns.includes('is_admin')) {
 if (!userColumns.includes('disabled')) {
   db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
 }
+if (!userColumns.includes('email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
+  db.exec('ALTER TABLE users ADD COLUMN email_verified_at TEXT');
+}
 if (!userColumns.includes('google_id')) {
   db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
 }
@@ -166,11 +170,12 @@ export function createUser({ email, name, passwordHash = '', googleId = null, la
     lang,
     theme,
     system_prompt: null,
+    email_verified: googleId ? 1 : 0,
     created_at: nowIso(),
   };
   db.prepare(
-    `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, email_verified, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     user.id,
     user.email,
@@ -180,6 +185,7 @@ export function createUser({ email, name, passwordHash = '', googleId = null, la
     user.lang,
     user.theme,
     null,
+    user.email_verified,
     user.created_at
   );
   return user;
