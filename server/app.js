@@ -11,6 +11,7 @@ import adminRoutes from './routes/admin.js';
 import googleRoutes, { googleStatus } from './routes/google.js';
 import pdfRoutes from './routes/pdf.js';
 import imageRoutes from './routes/image.js';
+import uploadRoutes from './routes/upload.js';
 
 const app = express();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -118,6 +119,9 @@ app.use('/api', conversationRoutes);
 app.use('/api', chatRoutes);
 app.use('/api', pdfRoutes);
 app.use('/api', imageRoutes);
+// Uploads arrive as base64 JSON, so this route gets a bigger body limit than
+// the rest of the API (which stays at 1mb).
+app.use('/api', express.json({ limit: '9mb' }), uploadRoutes);
 app.use(googleRoutes);
 app.use(adminRoutes);
 
