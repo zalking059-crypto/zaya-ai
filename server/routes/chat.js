@@ -12,7 +12,7 @@ import { LIMITS, windowEnd } from '../limits.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
 import { dailyResetInfo, isDailyQuota } from '../quota.js';
 import { buildPdfDocument, isPdfRequest } from '../pdf/generate.js';
-import { buildImage, isImageRequest, imagePromptFrom } from '../image/generate.js';
+import { buildImage, buildImagePrompt, isImageRequest, imagePromptFrom } from '../image/generate.js';
 
 const router = express.Router();
 const provider = resolveProvider();
@@ -341,7 +341,12 @@ router.post('/chat', requireAuth, async (req, res) => {
     // bytes and shows it inline. Same message, same quota, same conversation.
     if (!regenerate && isImageRequest(userText)) {
       try {
-        const prompt = imagePromptFrom(userText);
+        // The text model writes a clean English image prompt; if it is not
+        // available the trimmed request is used as-is.
+        const prompt = await buildImagePrompt(provider, imagePromptFrom(userText), {
+          signal: controller.signal,
+          model: modelOverride,
+        });
         const made = await buildImage(prompt, { signal: controller.signal });
         const stored = await store.addImageDoc({
           userId: req.user.id,
