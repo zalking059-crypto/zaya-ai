@@ -795,6 +795,135 @@ function messageEl(msg, { isLast = false } = {}) {
   return wrap;
 }
 
+/* ---------------------------------------------------------------- voice */
+/**
+ * Voice input: record with MediaRecorder, let the server transcribe (Gemini),
+ * and put the words in the composer so the user can check them before sending.
+ * Voice output: a "listen" button on every reply, played from the server's
+ * audio, with the device voice as a fallback.
+ */
+let recorder = null;
+let recordChunks = [];
+let recording = false;
+
+function stopRecording() {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+
+async function toggleRecording() {
+  const btn = $('#mic-btn');
+  if (!btn) return;
+
+  if (recording) {
+    stopRecording();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    toast(t(state.lang, 'chat.micUnsupported'), 'err');
+    return;
+  }
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    toast(t(state.lang, 'chat.micDenied'), 'err');
+    return;
+  }
+
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : MediaRecorder.isTypeSupported('audio/mp4')
+      ? 'audio/mp4'
+      : '';
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  recordChunks = [];
+  recorder.addEventListener('dataavailable', (e) => {
+    if (e.data && e.data.size) recordChunks.push(e.data);
+  });
+
+  recorder.addEventListener('stop', async () => {
+    recording = false;
+    btn.classList.remove('is-recording');
+    stream.getTracks().forEach((tr) => tr.stop());
+
+    const blob = new Blob(recordChunks, { type: recorder.mimeType || 'audio/webm' });
+    recordChunks = [];
+    if (blob.size < 1200) return; // a tap, not speech
+
+    btn.classList.add('is-busy');
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      const out = await api.transcribe(data, blob.type || 'audio/webm');
+      const text = String(out?.text || '').trim();
+      if (!text) {
+        toast(t(state.lang, 'chat.micEmpty'), 'err');
+      } else {
+        el.input.value = text;
+        autosize();
+        el.input.focus();
+      }
+    } catch {
+      toast(t(state.lang, 'chat.micFailed'), 'err');
+    } finally {
+      btn.classList.remove('is-busy');
+    }
+  });
+
+  recorder.start();
+  recording = true;
+  btn.classList.add('is-recording');
+}
+
+function wireVoice() {
+  const btn = $('#mic-btn');
+  if (btn) {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (state.streaming) return;
+      toggleRecording();
+    });
+  }
+}
+
+/** Read a reply out loud: server audio first, device voice as the fallback. */
+async function speakText(text) {
+  const clean = String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_#`>]/g, '')
+    .replace(/\[\[pdf:[^\]]*\]\]/g, ' ')
+    .replace(/\[\[img:[^\]]*\]\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 900);
+  if (!clean) return;
+
+  try {
+    const blob = await api.speak(clean);
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
+    await audio.play();
+    return;
+  } catch {
+    /* fall through to the device voice */
+  }
+
+  if ('speechSynthesis' in window) {
+    const utter = new SpeechSynthesisUtterance(clean.slice(0, 600));
+    utter.lang = /[\u0600-\u06FF]/.test(clean) ? 'ar-EG' : 'en-US';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utter);
+    return;
+  }
+  toast(t(state.lang, 'chat.speakFailed'), 'err');
+}
+
 function renderActions(wrap, msg, isLast) {
   const bar = wrap.querySelector('.msg-actions');
   bar.innerHTML = '';
@@ -810,6 +939,14 @@ function renderActions(wrap, msg, isLast) {
     toast(ok ? t(state.lang, 'chat.copied') : t(state.lang, 'common.error'), ok ? 'ok' : 'err');
   });
   bar.appendChild(copyBtn);
+
+  const speakBtn = document.createElement('button');
+  speakBtn.type = 'button';
+  speakBtn.dataset.act = 'speak';
+  speakBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span></span>';
+  speakBtn.querySelector('span').textContent = t(state.lang, 'chat.listen');
+  speakBtn.addEventListener('click', () => speakText(msg.content || ''));
+  bar.appendChild(speakBtn);
 
   if (isLast) {
     const reBtn = document.createElement('button');
@@ -1601,6 +1738,7 @@ async function boot() {
   wireEvents();
   wirePdfChip();
   wireAttach();
+  wireVoice();
   wirePwa();
   registerSW();
   updateStreamingUI();
