@@ -26,6 +26,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
 
     private static final String START_URL = "https://zaya-ai-bq3x.onrender.com/";
+    private static final String ORIGIN = "https://zaya-ai-bq3x.onrender.com";
     private static final String HOST = "zaya-ai-bq3x.onrender.com";
     private static final int NAVY = 0xFF101827;
 
@@ -78,6 +79,13 @@ public class MainActivity extends Activity {
                 String host = u.getHost() == null ? "" : u.getHost();
                 String scheme = u.getScheme() == null ? "" : u.getScheme();
                 if (host.equals(HOST) || host.endsWith("." + HOST)) {
+                    // Google refuses OAuth inside an embedded WebView
+                    // (disallowed_useragent), so the Google flow runs in the
+                    // device browser and comes back through ai.zaya.app://auth-callback.
+                    if (u.getPath() != null && u.getPath().startsWith("/auth/google")) {
+                        openInBrowser(u.buildUpon().appendQueryParameter("app", "1").build());
+                        return true;
+                    }
                     return false; // keep inside the app
                 }
                 if (scheme.equals("http") || scheme.equals("https")
@@ -128,6 +136,43 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl(START_URL);
         }
+        handleAppLink(getIntent());
+    }
+
+    /** Open a URL in the device browser (Chrome), not inside the WebView. */
+    private void openInBrowser(Uri url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, url);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            showError(getString(R.string.no_browser));
+        }
+    }
+
+    /**
+     * ai.zaya.app://auth-callback?code=... - the browser finished the Google
+     * sign-in. Exchange the one-time code inside the WebView so it gets its own
+     * session cookie, then land on the app.
+     */
+    private void handleAppLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if (!"ai.zaya.app".equals(data.getScheme())) return;
+        String code = data.getQueryParameter("code");
+        String error = data.getQueryParameter("error");
+        if (code != null && !code.isEmpty()) {
+            web.loadUrl(ORIGIN + "/auth/app-exchange?code=" + Uri.encode(code));
+        } else if (error != null && !error.isEmpty()) {
+            web.loadUrl(ORIGIN + "/?login_error=" + Uri.encode(error));
+        }
+        setIntent(null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleAppLink(intent);
     }
 
     private void buildOverlay(FrameLayout root) {
