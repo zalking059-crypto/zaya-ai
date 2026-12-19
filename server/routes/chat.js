@@ -202,6 +202,13 @@ export { usageFor };
 router.post('/chat', requireAuth, async (req, res) => {
   const { conversationId, content, regenerate } = req.body || {};
 
+  if (!req.user.email_verified) {
+    return res.status(403).json({
+      error: 'email_unverified',
+      message: 'Confirm your email address first',
+    });
+  }
+
   if (rateLimited(req.user.id)) {
     const store0 = await getStore();
     store0.logAiEvent({ kind: 'error', code: 'rate_limited', userId: req.user.id }).catch(() => {});
