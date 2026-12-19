@@ -679,7 +679,13 @@ function imageCardEl({ id, bytes }) {
   link.textContent = t(state.lang, 'chat.imageDownload');
   bar.append(label, link);
 
-  wrap.append(img, bar);
+  // Shown with every generated image: the description leaves for the free
+  // external image provider, so the user is told in plain words.
+  const note = document.createElement('p');
+  note.className = 'img-card-note';
+  note.textContent = t(state.lang, 'chat.imageProviderNote');
+
+  wrap.append(img, bar, note);
   return wrap;
 }
 
@@ -903,6 +909,8 @@ async function speakText(text) {
     .slice(0, 900);
   if (!clean) return;
 
+  // 1) Gemini speech through our own server. If it is unavailable the reply is
+  //    never handed to another provider - it is read by the device itself.
   try {
     const blob = await api.speak(clean);
     const url = URL.createObjectURL(blob);
@@ -914,6 +922,7 @@ async function speakText(text) {
     /* fall through to the device voice */
   }
 
+  // 2) The device's own voice: nothing leaves the phone.
   if ('speechSynthesis' in window) {
     const utter = new SpeechSynthesisUtterance(clean.slice(0, 600));
     utter.lang = /[\u0600-\u06FF]/.test(clean) ? 'ar-EG' : 'en-US';
@@ -921,7 +930,8 @@ async function speakText(text) {
     speechSynthesis.speak(utter);
     return;
   }
-  toast(t(state.lang, 'chat.speakFailed'), 'err');
+  // 3) Nothing available: say so instead of silently doing nothing.
+  toast(t(state.lang, 'chat.speakUnavailable'), 'err');
 }
 
 function renderActions(wrap, msg, isLast) {
