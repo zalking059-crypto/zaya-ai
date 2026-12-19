@@ -202,6 +202,12 @@ router.get(
 
     if (user.disabled) return fail('account_disabled');
 
+    // Google already proved the address, so a Google sign-in also confirms it.
+    if (!user.email_verified) {
+      await store.setEmailVerified(user.id, true);
+      user = { ...user, email_verified: 1 };
+    }
+
     if (appMode) {
       // The sign-in happened in the device browser; hand the app a one-time code
       // that it exchanges for its own session inside the WebView.
