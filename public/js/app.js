@@ -1399,6 +1399,25 @@ async function logout() {
   showAuth();
 }
 
+/**
+ * Export: a plain download of the user's own data. The file is built by the
+ * server and handed over with a download header, so nothing is rendered here.
+ */
+function exportConversations(format) {
+  const which = state.activeId ? 'conversation' : 'all';
+  const url = state.activeId
+    ? `/api/conversations/${encodeURIComponent(state.activeId)}/export?format=${encodeURIComponent(format)}`
+    : `/api/export?format=${encodeURIComponent(format)}`;
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', '');
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  toast(t(state.lang, which === 'conversation' ? 'settings.exportStarted' : 'settings.exportStarted'), 'ok');
+}
+
 async function deleteAccount() {
   const ok = await dialog({
     title: t(state.lang, 'settings.deleteTitle'),
@@ -1628,6 +1647,7 @@ function wireEvents() {
       'ack-privacy': ackPrivacy,
       'logout': logout,
       'delete-account': deleteAccount,
+      'export-all': (btn) => exportConversations(btn?.dataset?.format || 'md'),
       'install': () => el.installBtn.click(),
     };
     if (map[action]) {
