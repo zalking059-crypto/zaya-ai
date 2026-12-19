@@ -71,6 +71,8 @@ export const api = {
     request('/api/auth/register', { method: 'POST', body: { name, email, password, lang } }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   updateSettings: (patch) => request('/api/settings', { method: 'PATCH', body: patch }),
+  changePassword: (currentPassword, newPassword) =>
+    request('/api/settings/password', { method: 'POST', body: { currentPassword, newPassword } }),
   deleteAccount: (confirmEmail) => request('/api/account', { method: 'DELETE', body: { confirm: confirmEmail } }),
 
   listConversations: () => request('/api/conversations'),
