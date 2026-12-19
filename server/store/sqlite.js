@@ -9,6 +9,128 @@ export function createSqliteStore() {
     engine: 'sqlite',
     async init() {
       /* schema + migrations already applied on import of db.js */
+      db.db.exec(`CREATE TABLE IF NOT EXISTS email_codes (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        consumed_at TEXT,
+        created_at TEXT NOT NULL
+      )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS chat_files (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        text_content TEXT,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS image_docs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        conversation_id TEXT,
+        prompt TEXT NOT NULL DEFAULT '',
+        mime TEXT NOT NULL DEFAULT 'image/jpeg',
+        size_bytes INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS pdf_docs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        conversation_id TEXT,
+        filename TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS app_login_codes (
+        code TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT
+      )`);
+    },
+
+    async addChatFile({ userId, name, mime, kind, sizeBytes, textContent = null, data }) {
+      const id = `fil_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      db.db
+        .prepare(
+          `INSERT INTO chat_files (id, user_id, name, mime, kind, size_bytes, text_content, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, String(userId), String(name), String(mime), String(kind), Number(sizeBytes), textContent, data, new Date().toISOString());
+      return { id, name, kind, sizeBytes };
+    },
+    async getChatFile(id, userId) {
+      const row = db.db.prepare('SELECT * FROM chat_files WHERE id = ? AND user_id = ?').get(String(id), String(userId));
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        name: row.name,
+        mime: row.mime,
+        kind: row.kind,
+        sizeBytes: Number(row.size_bytes),
+        textContent: row.text_content,
+        data: row.data,
+        createdAt: row.created_at,
+      };
+    },
+
+    async addImageDoc({ userId, conversationId = null, prompt = '', mime = 'image/jpeg', sizeBytes, data }) {
+      const id = `img_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      db.db
+        .prepare(
+          `INSERT INTO image_docs (id, user_id, conversation_id, prompt, mime, size_bytes, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, String(userId), conversationId, String(prompt), String(mime), Number(sizeBytes), data, new Date().toISOString());
+      return { id, mime, sizeBytes };
+    },
+    async getImageDoc(id, userId) {
+      const row = db.db.prepare('SELECT * FROM image_docs WHERE id = ? AND user_id = ?').get(String(id), String(userId));
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        prompt: row.prompt,
+        mime: row.mime,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
+    },
+
+    async addPdfDoc({ userId, conversationId = null, filename, title = '', sizeBytes, data }) {
+      const id = `pdf_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      db.db
+        .prepare(
+          `INSERT INTO pdf_docs (id, user_id, conversation_id, filename, title, size_bytes, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, String(userId), conversationId, String(filename), String(title), Number(sizeBytes), data, new Date().toISOString());
+      return { id, filename, title, sizeBytes };
+    },
+    async getPdfDoc(id, userId) {
+      const row = db.db.prepare('SELECT * FROM pdf_docs WHERE id = ? AND user_id = ?').get(String(id), String(userId));
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        conversationId: row.conversation_id,
+        filename: row.filename,
+        title: row.title,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
     },
 
     async createUser(u) {
@@ -30,11 +152,81 @@ export function createSqliteStore() {
       db.db.prepare('DELETE FROM users WHERE id = ?').run(id);
     },
 
+    async setEmailVerified(userId, verified = true) {
+      db.db
+        .prepare('UPDATE users SET email_verified = ?, email_verified_at = ? WHERE id = ?')
+        .run(verified ? 1 : 0, verified ? new Date().toISOString() : null, String(userId));
+    },
+    async setUserEmail(userId, email) {
+      db.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(String(email).trim().toLowerCase(), String(userId));
+      return db.getUserById(userId) || null;
+    },
+    async createEmailCode({ id, userId, salt, codeHash, expiresAt }) {
+      const now = new Date().toISOString();
+      db.db.prepare('UPDATE email_codes SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL').run(now, String(userId));
+      db.db
+        .prepare(
+          'INSERT INTO email_codes (id, user_id, salt, code_hash, expires_at, attempts, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?)'
+        )
+        .run(String(id), String(userId), String(salt), String(codeHash), String(expiresAt), now);
+    },
+    async activeEmailCode(userId) {
+      return (
+        db.db
+          .prepare(
+            'SELECT * FROM email_codes WHERE user_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1'
+          )
+          .get(String(userId), new Date().toISOString()) || null
+      );
+    },
+    async bumpEmailCodeAttempts(id) {
+      db.db.prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?').run(String(id));
+    },
+    async consumeEmailCode(id) {
+      db.db.prepare('UPDATE email_codes SET consumed_at = ? WHERE id = ?').run(new Date().toISOString(), String(id));
+    },
+    async countEmailCodesSince(userId, sinceIso) {
+      const row = db.db
+        .prepare('SELECT COUNT(*) AS n FROM email_codes WHERE user_id = ? AND created_at > ?')
+        .get(String(userId), String(sinceIso));
+      return row ? Number(row.n) : 0;
+    },
+    async createAppLoginCode(code, userId, ttlSeconds = 180) {
+      const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+      db.db
+        .prepare('INSERT INTO app_login_codes (code, user_id, expires_at, used_at) VALUES (?, ?, ?, NULL)')
+        .run(String(code), String(userId), expiresAt);
+    },
+    async consumeAppLoginCode(code) {
+      if (!code) return null;
+      const now = new Date().toISOString();
+      const row = db.db
+        .prepare('SELECT user_id FROM app_login_codes WHERE code = ? AND used_at IS NULL AND expires_at > ?')
+        .get(String(code), now);
+      if (!row) return null;
+      db.db.prepare('UPDATE app_login_codes SET used_at = ? WHERE code = ?').run(now, String(code));
+      return row.user_id;
+    },
     async createSession(userId, days) {
       return db.createSession(userId, days);
     },
     async sessionUser(token) {
       return db.sessionUser(token);
+    },
+    async deleteOtherSessions(userId, keepToken) {
+      if (!userId) return;
+      if (keepToken) {
+        db.db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(String(userId), String(keepToken));
+      } else {
+        db.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(String(userId));
+      }
+    },
+    async countSignupsFromIp(ip, sinceIso) {
+      if (!ip) return 0;
+      const row = db.db
+        .prepare('SELECT COUNT(*) AS n FROM users WHERE signup_ip = ? AND created_at > ?')
+        .get(String(ip), String(sinceIso));
+      return row ? Number(row.n) : 0;
     },
     async deleteSession(token) {
       db.deleteSession(token);
