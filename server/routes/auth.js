@@ -9,9 +9,6 @@ const router = express.Router();
 
 const LANGS = ['ar', 'en'];
 
-// The site owner is admin from the moment the account exists - including an
-// account created after the server started, or re-created after a delete.
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'zalking059@gmail.com').trim().toLowerCase();
 const THEMES = ['dark', 'light'];
 
 /** Limits. Per IP stops spray from one host; per email stops one account being hammered. */
@@ -80,10 +77,6 @@ router.post(
       passwordHash: hashPassword(String(password)),
       lang: LANGS.includes(lang) ? lang : 'ar',
     });
-    if (email === ADMIN_EMAIL && !user.is_admin) {
-      await store.setAdminByEmail(email, true);
-      user.is_admin = 1;
-    }
     await issueSession(res, user.id);
     logAccessEvent(req, { user, kind: 'signup', path: '/register' });
     res.status(201).json({ user: publicUser(user) });
