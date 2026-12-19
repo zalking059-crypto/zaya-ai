@@ -118,14 +118,10 @@
 
     <h1 class="auth-title" data-i18n="auth.welcome">أهلاً بيك في ZAYA</h1>
     <p class="auth-sub" data-i18n="auth.sub">مساعد ذكي بيتكلم عربي وإنجليزي، ويفتكر محادثاتك.</p>
-    <a class="btn-google is-hidden" id="google-btn" href="/auth/google">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.06-1.4-.18-2.05H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.75 3-4.3 3-7.35z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.6-2.44l-3.2-2.5c-.9.6-2.05.95-3.4.95-2.6 0-4.8-1.75-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.1a10 10 0 0 0 0 9l3.3-2.6z"/><path fill="#EA4335" d="M12 5.98c1.47 0 2.8.5 3.84 1.5l2.84-2.84A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.73 9.4 5.98 12 5.98z"/></svg>
-      <span data-i18n="auth.google">المتابعة بجوجل</span>
-    </a>
-    <div class="auth-or is-hidden" id="google-or"><span data-i18n="auth.orLogin">أو سجّل دخول بحسابك</span></div>
 
-    <div class="tabs is-hidden" role="tablist">
+    <div class="tabs" role="tablist">
       <button class="tab is-active" data-auth-tab="login" role="tab" data-i18n="auth.login">تسجيل الدخول</button>
+      <button class="tab" data-auth-tab="register" role="tab" data-i18n="auth.register">حساب جديد</button>
       <span class="tab-ink" id="tab-ink"></span>
     </div>
 
@@ -146,42 +142,7 @@
       <button class="btn btn-primary btn-block" type="submit" id="auth-submit" data-i18n="auth.submitLogin">دخول</button>
     </form>
 
-
     <p class="auth-error" id="auth-oauth-error" role="alert"></p>
-
-    <!-- Email confirmation: shown after sign-up or when a sign-in needs it -->
-    <div class="verify is-hidden" id="verify-view">
-      <h2 class="auth-title" data-i18n="verify.title">أكد إيميلك</h2>
-      <p class="auth-sub" id="verify-sub"></p>
-      <form id="verify-form" novalidate>
-        <label class="field">
-          <span data-i18n="verify.code">الكود (٦ أرقام)</span>
-          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
-                 pattern="[0-9]{6}" placeholder="123456" required>
-        </label>
-        <p class="form-error" id="verify-error" role="alert" aria-live="polite"></p>
-        <button class="btn btn-primary btn-block" type="submit" id="verify-submit" data-i18n="verify.submit">تأكيد</button>
-      </form>
-      <form id="change-form" class="is-hidden" novalidate>
-        <label class="field">
-          <span data-i18n="verify.newEmail">الإيميل الجديد</span>
-          <input type="email" name="newEmail" autocomplete="email" placeholder="you@example.com" required>
-        </label>
-        <label class="field">
-          <span data-i18n="verify.password">كلمة المرور</span>
-          <input type="password" name="password" autocomplete="current-password" required>
-        </label>
-        <p class="form-error" id="change-error" role="alert" aria-live="polite"></p>
-        <button class="btn btn-primary btn-block" type="submit" id="change-submit" data-i18n="verify.changeSubmit">حفظ وإرسال كود</button>
-      </form>
-      <div class="verify-actions">
-        <button class="link-btn" type="button" id="verify-resend" data-i18n="verify.resend">إعادة إرسال الكود</button>
-        <span class="dot-sep"></span>
-        <button class="link-btn" type="button" id="verify-change" data-i18n="verify.change">تغيير الإيميل</button>
-        <span class="dot-sep"></span>
-        <button class="link-btn" type="button" id="verify-back" data-i18n="verify.back">رجوع</button>
-      </div>
-    </div>
 
     <div class="auth-foot">
       <button class="link-btn" data-action="toggle-lang" id="auth-lang">English</button>
