@@ -9,6 +9,7 @@ import conversationRoutes from './routes/conversations.js';
 import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
 import googleRoutes, { googleStatus } from './routes/google.js';
+import pdfRoutes from './routes/pdf.js';
 
 const app = express();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -114,6 +115,7 @@ app.use(visitLogger());
 app.use('/api', authRoutes);
 app.use('/api', conversationRoutes);
 app.use('/api', chatRoutes);
+app.use('/api', pdfRoutes);
 app.use(googleRoutes);
 app.use(adminRoutes);
 
