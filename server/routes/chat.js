@@ -360,8 +360,9 @@ router.post('/chat', requireAuth, async (req, res) => {
         }
         await store.updateMessage(assistantRow.id, { content, status: 'complete' });
         await store.touchConversation(conv.id);
-        store.logAiEvent({ kind: 'ok', model: 'pollinations-image', userId: req.user.id }).catch(() => {});
-        sse(res, { type: 'done', message: { id: assistantRow.id, content, status: 'complete' }, model: 'pollinations-image' });
+        const imageModel = `${made.provider || 'pollinations'}-image`;
+        store.logAiEvent({ kind: 'ok', model: imageModel, userId: req.user.id }).catch(() => {});
+        sse(res, { type: 'done', message: { id: assistantRow.id, content, status: 'complete' }, model: imageModel });
       } catch (err) {
         if (aborted || err?.name === 'AbortError') {
           await store.updateMessage(assistantRow.id, { content: '', status: 'stopped' });
