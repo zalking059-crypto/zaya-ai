@@ -72,6 +72,12 @@ async function sendCodeTo(store, user, lang) {
 router.post(
   '/auth/register',
   wrap(async (req, res) => {
+    // Branch 1: sign-up by email is closed on purpose. Google is the way in;
+    // existing accounts keep using their email + password on the form below.
+    return res.status(403).json({
+      error: 'registration_closed',
+      message: 'Sign-up by email is closed. Use Continue with Google.',
+    });
     const store = await getStore();
     const settings = await store.getSettings();
     if (settings.registration_open === 'false') {
@@ -220,6 +226,13 @@ router.get(
 router.post(
   '/auth/verify-email',
   wrap(async (req, res) => {
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
+  })
+);
+
+router.post(
+  '/auth/verify-email-legacy',
+  wrap(async (req, res) => {
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const code = String(req.body?.code || '').replace(/\s+/g, '');
@@ -266,6 +279,7 @@ router.post(
 router.post(
   '/auth/resend-verification',
   wrap(async (req, res) => {
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const ip = ipOf(req);
@@ -303,6 +317,7 @@ router.post(
 router.post(
   '/auth/change-email',
   wrap(async (req, res) => {
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const password = String(req.body?.password || '');
