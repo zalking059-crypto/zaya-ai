@@ -254,6 +254,9 @@ function showAuth() {
   el.authView.classList.remove('is-hidden');
   el.shell.classList.add('is-hidden');
   state.user = null;
+  state.usage = null;
+  const usageLine = $('#usage-line');
+  if (usageLine) usageLine.hidden = true;
   state.activeId = null;
   state.messages = [];
 }
@@ -311,6 +314,7 @@ async function submitAuth(e) {
 
 async function enterApp(user) {
   state.user = user;
+  loadUsage();
   document.getElementById('admin-link')?.classList.toggle('is-hidden', !user.isAdmin);
   el.authView.classList.add('is-hidden');
   el.shell.classList.remove('is-hidden');
@@ -635,6 +639,50 @@ function cairoTime(iso) {
   }
 }
 
+/* ------------------------------------------------------------ usage meter */
+/* The number comes from the server (/api/usage) and is only rendered here; the
+   limit itself is enforced in the chat route, never in the browser. */
+async function loadUsage() {
+  if (!state.user) return;
+  try {
+    state.usage = await api.usage();
+    renderUsage();
+  } catch {
+    /* the meter is a nicety: never break the chat over it */
+  }
+}
+
+function renderUsage() {
+  const daily = state.usage?.daily;
+  const line = $('#usage-line');
+  const text = $('#usage-text');
+  if (!daily || !line || !text) return;
+
+  line.hidden = false;
+  const percent = Number(daily.percent) || 0;
+  line.classList.toggle('is-warn', percent >= 80 && daily.remaining > 0);
+  line.classList.toggle('is-full', daily.remaining === 0);
+
+  if (daily.remaining === 0) {
+    const when = daily.resetsAt
+      ? t(state.lang, 'usage.resetAt').replace('{time}', cairoTime(daily.resetsAt))
+      : '';
+    text.textContent = t(state.lang, 'usage.full').replace('{limit}', daily.limit).replace('{reset}', when);
+  } else {
+    text.textContent = t(state.lang, 'usage.left').replace('{left}', daily.remaining).replace('{limit}', daily.limit);
+  }
+
+  // One warning per day when the user crosses 80%.
+  const today = new Date().toISOString().slice(0, 10);
+  if (percent >= 80 && daily.remaining > 0 && localStorage.getItem('zaya.usage.warned') !== today) {
+    localStorage.setItem('zaya.usage.warned', today);
+    toast(
+      t(state.lang, 'usage.warn80').replace('{percent}', String(percent)).replace('{left}', String(daily.remaining)),
+      'err'
+    );
+  }
+}
+
 /**
  * One place that turns a server error code into a sentence a person can act on.
  * Provider text never reaches this function, so nothing technical leaks through.
@@ -643,6 +691,16 @@ function errorMessage(code, meta = {}) {
   const lang = state.lang;
   if (code === 'QUOTA_DAY') {
     return t(lang, 'err.QUOTA_DAY').replace('{time}', meta.resetAt ? cairoTime(meta.resetAt) : '10:00');
+  }
+  if (code === 'daily_limit') {
+    const daily = state.usage?.daily;
+    const when =
+      daily?.resetsAt && meta.usage === undefined
+        ? t(lang, 'usage.resetAt').replace('{time}', cairoTime(daily.resetsAt))
+        : '';
+    return t(lang, 'err.daily_limit')
+      .replace('{limit}', String(daily?.limit ?? ''))
+      .replace('{reset}', when ? ` ${when}` : '');
   }
   if (code === 'rate_limited') {
     const minutes = Math.max(1, Math.ceil((Number(meta.retryAfter) || 60) / 60));
@@ -742,6 +800,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
           paint();
         } else if (ev.type === 'done') {
           finish('complete');
+          loadUsage();
         } else if (ev.type === 'error') {
           finish('error', ev.code, { resetAt: ev.resetAt, retryAfter: Math.ceil((ev.retryAfterMs || 0) / 1000) });
         }
@@ -749,8 +808,12 @@ async function runStream({ text = null, regenerate: flag = false }) {
     });
     if (!finished) finish(acc ? 'complete' : 'error');
   } catch (err) {
+    if (err?.usage) {
+      state.usage = err.usage;
+      renderUsage();
+    }
     if (err?.name === 'AbortError') finish('stopped');
-    else finish('error', err?.code || 'PROVIDER', { retryAfter: err?.retryAfter });
+    else finish('error', err?.code || 'PROVIDER', { retryAfter: err?.retryAfter, usage: err?.usage });
   } finally {
     state.streaming = false;
     state.controller = null;
@@ -825,10 +888,12 @@ async function saveSettings() {
     };
     const { user } = await api.updateSettings(payload);
     state.user = user;
+    loadUsage();
     el.userName.textContent = user.name;
     el.userAvatar.textContent = initialOf(user.name);
     $('#save-state').textContent = t(state.lang, 'settings.saved');
     setTimeout(() => ($('#save-state').textContent = ''), 1800);
+    toast(t(state.lang, 'settings.saved'), 'ok');
     await loadConversations();
   } catch {
     toast(t(state.lang, 'common.error'), 'err');
@@ -937,10 +1002,36 @@ function wirePwa() {
 function openSidebar() {
   el.sidebar.classList.add('is-open');
   el.scrim.classList.add('is-open');
+  document.body.classList.add('drawer-open');
 }
 function closeSidebar() {
   el.sidebar.classList.remove('is-open');
   el.scrim.classList.remove('is-open');
+  document.body.classList.remove('drawer-open');
+}
+
+/**
+ * Mobile keyboard: the visual viewport is the only honest height when the
+ * on-screen keyboard is open. Keeping the app pinned to it stops the composer
+ * from sliding under the keyboard (iOS Safari) and stops the page from
+ * scrolling behind it.
+ */
+function wireViewportHeight() {
+  const root = document.documentElement;
+  const apply = () => {
+    const vv = window.visualViewport;
+    const height = vv ? Math.round(vv.height) : window.innerHeight;
+    root.style.setProperty('--app-h', `${height}px`);
+    const keyboard = vv ? window.innerHeight - vv.height > 120 : false;
+    document.body.classList.toggle('kb-open', keyboard);
+  };
+  apply();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', apply);
+    window.visualViewport.addEventListener('scroll', apply);
+  }
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', () => setTimeout(apply, 250));
 }
 
 /* ----------------------------------------------------------------- events */
@@ -995,6 +1086,17 @@ function wireEvents() {
   el.modal.addEventListener('click', (e) => {
     if (e.target === el.modal) closeSettings();
   });
+
+  // drawer: outside tap and Esc close it
+  el.scrim.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (el.sidebar.classList.contains('is-open')) {
+      e.preventDefault();
+      closeSidebar();
+    }
+  });
+  wireViewportHeight();
   $$('[data-set-lang]').forEach((b) =>
     b.addEventListener('click', () => {
       setLang(b.dataset.setLang);
