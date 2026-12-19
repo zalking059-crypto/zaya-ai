@@ -72,12 +72,6 @@ async function sendCodeTo(store, user, lang) {
 router.post(
   '/auth/register',
   wrap(async (req, res) => {
-    // Branch 1: sign-up by email is closed on purpose. Google is the way in;
-    // existing accounts keep using their email + password on the form below.
-    return res.status(403).json({
-      error: 'registration_closed',
-      message: 'Sign-up by email is closed. Use Continue with Google.',
-    });
     const store = await getStore();
     const settings = await store.getSettings();
     if (settings.registration_open === 'false') {
@@ -102,27 +96,19 @@ router.post(
       return res.status(409).json({ error: 'email_taken', errors: { email: 'This email is already registered' } });
     }
 
-    if (!mailConfigured()) {
-      // Without a mail provider there is no way to activate the account, so
-      // nothing is created and the person is told plainly.
-      return res.status(503).json({ error: 'mail_not_configured', message: 'Email confirmation is not available right now.' });
-    }
-
+    // Plain sign-up: email + password, account active immediately.
+    // (The email-code flow is retired; see the 410 handlers below.)
     const user = await store.createUser({
       name: String(name).trim(),
       email,
       passwordHash: hashPassword(String(password)),
       lang: LANGS.includes(lang) ? lang : 'ar',
     });
+    await store.setEmailVerified(user.id, true);
 
-    const sent = await sendCodeTo(store, user, LANGS.includes(lang) ? lang : 'ar');
-    if (!sent.sent) {
-      await store.deleteUser(user.id);
-      return res.status(502).json({ error: 'mail_failed', message: 'We could not send the confirmation email. Try again.' });
-    }
-
+    await issueSession(res, user.id);
     logAccessEvent(req, { user, kind: 'signup', path: '/register' });
-    res.status(201).json({ needsVerification: true, email: user.email, mailSent: true });
+    res.status(201).json({ user: publicUser({ ...user, email_verified: 1 }) });
   })
 );
 
@@ -168,14 +154,6 @@ router.post(
       return res.status(403).json({ error: 'account_disabled', message: 'This account is disabled' });
     }
 
-    if (!user.email_verified) {
-      // The password was right, but the address was never confirmed: no session.
-      return res.status(403).json({
-        error: 'email_unverified',
-        email: user.email,
-        message: 'Confirm your email address first',
-      });
-    }
 
     resetLimit(`login:fail:${email}:${ip}`);
     resetLimit(lockKey);
@@ -226,13 +204,7 @@ router.get(
 router.post(
   '/auth/verify-email',
   wrap(async (req, res) => {
-    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
-  })
-);
-
-router.post(
-  '/auth/verify-email-legacy',
-  wrap(async (req, res) => {
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email confirmation codes are no longer used.' });
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const code = String(req.body?.code || '').replace(/\s+/g, '');
@@ -279,7 +251,7 @@ router.post(
 router.post(
   '/auth/resend-verification',
   wrap(async (req, res) => {
-    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email confirmation codes are no longer used.' });
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const ip = ipOf(req);
@@ -317,7 +289,7 @@ router.post(
 router.post(
   '/auth/change-email',
   wrap(async (req, res) => {
-    return res.status(410).json({ error: 'email_codes_retired', message: 'Email codes are no longer used.' });
+    return res.status(410).json({ error: 'email_codes_retired', message: 'Email confirmation codes are no longer used.' });
     const store = await getStore();
     const email = normalizeEmail(req.body?.email);
     const password = String(req.body?.password || '');
