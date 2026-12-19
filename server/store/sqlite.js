@@ -19,6 +19,16 @@ export function createSqliteStore() {
         consumed_at TEXT,
         created_at TEXT NOT NULL
       )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS image_docs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        conversation_id TEXT,
+        prompt TEXT NOT NULL DEFAULT '',
+        mime TEXT NOT NULL DEFAULT 'image/jpeg',
+        size_bytes INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )`);
       db.db.exec(`CREATE TABLE IF NOT EXISTS pdf_docs (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -35,6 +45,30 @@ export function createSqliteStore() {
         expires_at TEXT NOT NULL,
         used_at TEXT
       )`);
+    },
+
+    async addImageDoc({ userId, conversationId = null, prompt = '', mime = 'image/jpeg', sizeBytes, data }) {
+      const id = `img_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      db.db
+        .prepare(
+          `INSERT INTO image_docs (id, user_id, conversation_id, prompt, mime, size_bytes, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, String(userId), conversationId, String(prompt), String(mime), Number(sizeBytes), data, new Date().toISOString());
+      return { id, mime, sizeBytes };
+    },
+    async getImageDoc(id, userId) {
+      const row = db.db.prepare('SELECT * FROM image_docs WHERE id = ? AND user_id = ?').get(String(id), String(userId));
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        prompt: row.prompt,
+        mime: row.mime,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
     },
 
     async addPdfDoc({ userId, conversationId = null, filename, title = '', sizeBytes, data }) {
