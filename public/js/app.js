@@ -36,6 +36,17 @@ const el = {
   stop: $('#stop-btn'),
   googleBtn: $('#google-btn'),
   oauthError: $('#auth-oauth-error'),
+  verifyView: $('#verify-view'),
+  verifyForm: $('#verify-form'),
+  verifySub: $('#verify-sub'),
+  verifyError: $('#verify-error'),
+  verifySubmit: $('#verify-submit'),
+  verifyResend: $('#verify-resend'),
+  verifyChange: $('#verify-change'),
+  verifyBack: $('#verify-back'),
+  changeForm: $('#change-form'),
+  changeError: $('#change-error'),
+  changeSubmit: $('#change-submit'),
   hint: $('#composer-hint'),
   privacy: $('#privacy-banner'),
   modal: $('#settings-modal'),
@@ -63,6 +74,7 @@ const state = {
   controller: null,
   deferredInstall: null,
   settingsSnapshot: null,
+  verifyEmail: null,
 };
 
 /* ---------------------------------------------------------------- utils */
@@ -227,15 +239,15 @@ function updateHint() {
 
 /* --------------------------------------------------------------- google */
 /**
- * When Google sign-in is configured on the server, the email/password form is
- * replaced by the single Google button. Until then the form stays, so nobody is
- * locked out of their account.
+ * Google sign-in is optional and always comes *after* the email/password form.
+ * The form and the tabs are never hidden: a Google outage or a missing
+ * configuration must never lock anyone out of their account.
  */
 function applyGoogleOnly(enabled) {
   if (!el.googleBtn) return;
   el.googleBtn.classList.toggle('is-hidden', !enabled);
-  el.authForm.classList.toggle('is-hidden', enabled);
-  el.tabs.classList.toggle('is-hidden', enabled);
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.toggle('is-hidden', !enabled);
   state.googleOnly = enabled;
 }
 
@@ -251,6 +263,7 @@ function showOauthError(code) {
 
 /* ------------------------------------------------------------------ auth */
 function showAuth() {
+  hideVerify();
   el.authView.classList.remove('is-hidden');
   el.shell.classList.add('is-hidden');
   state.user = null;
@@ -294,10 +307,21 @@ async function submitAuth(e) {
       state.authMode === 'register'
         ? await api.register(name, email, password, state.lang)
         : await api.login(email, password);
+    if (res && res.needsVerification) {
+      el.authForm.reset();
+      showVerify(res.email, '');
+      return;
+    }
     el.authForm.reset();
     await enterApp(res.user);
   } catch (err) {
     if (err.code === 'email_taken') el.authError.textContent = t(state.lang, 'auth.errEmailTaken');
+    else if (err.code === 'email_unverified') {
+      el.authForm.reset();
+      showVerify(err.email || email, t(state.lang, 'verify.needFirst'));
+      return;
+    } else if (err.code === 'mail_not_configured' || err.code === 'mail_failed')
+      el.authError.textContent = t(state.lang, 'verify.errSend');
     else if (err.code === 'invalid_credentials') el.authError.textContent = t(state.lang, 'auth.errCredentials');
     else if (err.code === 'validation') el.authError.textContent = t(state.lang, 'auth.errFields');
     else if (err.code === 'account_disabled') el.authError.textContent = t(state.lang, 'auth.errDisabled');
@@ -309,6 +333,130 @@ async function submitAuth(e) {
     el.authSubmit.disabled = false;
     el.authSubmit.classList.remove('is-loading');
     el.authSubmit.textContent = label;
+  }
+}
+
+/* ------------------------------------------------------- email verification */
+/**
+ * Shown after sign-up, and when a sign-in is refused because the address was
+ * never confirmed. The email/password form stays one click away.
+ */
+function showVerify(email, message) {
+  state.verifyEmail = email;
+  if (el.verifyView) el.verifyView.classList.remove('is-hidden');
+  el.authForm.classList.add('is-hidden');
+  el.tabs.classList.add('is-hidden');
+  if (el.googleBtn) el.googleBtn.classList.add('is-hidden');
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.add('is-hidden');
+  if (el.verifySub) el.verifySub.textContent = t(state.lang, 'verify.sentTo').replace('{email}', email);
+  if (el.verifyError) el.verifyError.textContent = message || '';
+  if (el.changeForm) el.changeForm.classList.add('is-hidden');
+  if (el.verifyForm) {
+    el.verifyForm.reset();
+    el.verifyForm.classList.remove('is-hidden');
+    const input = el.verifyForm.querySelector('[name="code"]');
+    if (input) input.focus();
+  }
+}
+
+function hideVerify() {
+  if (el.verifyView) el.verifyView.classList.add('is-hidden');
+  el.authForm.classList.remove('is-hidden');
+  el.tabs.classList.remove('is-hidden');
+  const enabled = !!state.googleOnly;
+  if (el.googleBtn) el.googleBtn.classList.toggle('is-hidden', !enabled);
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.toggle('is-hidden', !enabled);
+  state.verifyEmail = null;
+}
+
+async function submitVerify(e) {
+  e.preventDefault();
+  const code = String(new FormData(el.verifyForm).get('code') || '').replace(/\s+/g, '');
+  el.verifyError.textContent = '';
+  if (!/^\d{6}$/.test(code)) {
+    el.verifyError.textContent = t(state.lang, 'verify.errCode');
+    return;
+  }
+  el.verifySubmit.disabled = true;
+  try {
+    const res = await api.verifyEmail(state.verifyEmail, code);
+    hideVerify();
+    await enterApp(res.user);
+  } catch (err) {
+    if (err.code === 'code_expired') el.verifyError.textContent = t(state.lang, 'verify.errExpired');
+    else if (err.code === 'too_many_attempts') el.verifyError.textContent = t(state.lang, 'verify.errAttempts');
+    else if (err.code === 'invalid_code') el.verifyError.textContent = t(state.lang, 'verify.errCode');
+    else if (err.code === 'already_verified') el.verifyError.textContent = t(state.lang, 'verify.errVerified');
+    else if (err.status === 429) el.verifyError.textContent = t(state.lang, 'verify.errRate');
+    else el.verifyError.textContent = t(state.lang, 'auth.errGeneric');
+  } finally {
+    el.verifySubmit.disabled = false;
+  }
+}
+
+async function resendVerify() {
+  el.verifyError.textContent = '';
+  el.verifyResend.disabled = true;
+  try {
+    const res = await api.resendVerification(state.verifyEmail);
+    if (res.mailSent) toast(t(state.lang, 'verify.resent'), 'ok');
+    else el.verifyError.textContent = t(state.lang, 'verify.errSend');
+  } catch (err) {
+    if (err.code === 'resend_limit') el.verifyError.textContent = t(state.lang, 'verify.errLimit');
+    else el.verifyError.textContent = t(state.lang, 'verify.errSend');
+  } finally {
+    el.verifyResend.disabled = false;
+  }
+}
+
+async function submitChangeEmail(e) {
+  e.preventDefault();
+  const form = new FormData(el.changeForm);
+  const newEmail = String(form.get('newEmail') || '').trim();
+  const password = String(form.get('password') || '');
+  el.changeError.textContent = '';
+  el.changeSubmit.disabled = true;
+  try {
+    const res = await api.changeEmail(state.verifyEmail, password, newEmail);
+    showVerify(res.email, t(state.lang, 'verify.changed'));
+    toast(t(state.lang, 'verify.resent'), 'ok');
+  } catch (err) {
+    if (err.code === 'email_taken') el.changeError.textContent = t(state.lang, 'auth.errEmailTaken');
+    else if (err.code === 'invalid_credentials') el.changeError.textContent = t(state.lang, 'auth.errCredentials');
+    else if (err.code === 'validation') el.changeError.textContent = t(state.lang, 'auth.errFields');
+    else el.changeError.textContent = t(state.lang, 'auth.errGeneric');
+  } finally {
+    el.changeSubmit.disabled = false;
+  }
+}
+
+/* ------------------------------------------------------- password change */
+async function savePassword() {
+  const cur = $('#set-pw-current');
+  const next = $('#set-pw-new');
+  const conf = $('#set-pw-confirm');
+  const err = $('#set-pw-error');
+  if (!cur || !next || !conf || !err) return;
+  err.textContent = '';
+  const value = next.value;
+  if (value.length < 8 || !/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) {
+    err.textContent = t(state.lang, 'settings.passwordWeak');
+    return;
+  }
+  if (value !== conf.value) {
+    err.textContent = t(state.lang, 'settings.passwordMismatch');
+    return;
+  }
+  try {
+    await api.changePassword(cur.value, value);
+    cur.value = next.value = conf.value = '';
+    toast(t(state.lang, 'settings.passwordSaved'), 'ok');
+  } catch (e) {
+    if (e.code === 'invalid_credentials') err.textContent = t(state.lang, 'settings.passwordWrong');
+    else if (e.code === 'validation') err.textContent = t(state.lang, 'settings.passwordWeak');
+    else err.textContent = t(state.lang, 'auth.errGeneric');
   }
 }
 
@@ -486,6 +634,101 @@ function renderSuggestions() {
   }
 }
 
+/* ------------------------------------------------------------ pdf cards */
+/**
+ * A generated document arrives as a line of the reply:
+ *   [[pdf:<id>|<url-encoded title>|<bytes>]]
+ * It is taken out of the text before markdown runs, then drawn as a real card
+ * with a download button, so the file is one tap away in the chat.
+ */
+const PDF_MARKER = /\[\[pdf:([A-Za-z0-9_]+)\|([^\]|]*)\|(\d+)\]\]/g;
+const IMG_MARKER = /\[\[img:([A-Za-z0-9_]+)\|(\d+)\]\]/g;
+
+/** Generated images arrive as [[img:<id>|<bytes>]] and become inline pictures. */
+function splitImageMarkers(text) {
+  const found = [];
+  const body = String(text || '')
+    .replace(IMG_MARKER, (_m, id, bytes) => {
+      found.push({ id, bytes: Number(bytes) || 0 });
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+  return { body, found };
+}
+
+function imageCardEl({ id, bytes }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'img-card';
+
+  const img = document.createElement('img');
+  img.src = `/api/image/${encodeURIComponent(id)}`;
+  img.alt = t(state.lang, 'chat.imageAlt');
+  img.loading = 'lazy';
+  img.className = 'img-card-media';
+
+  const bar = document.createElement('div');
+  bar.className = 'img-card-bar';
+  const label = document.createElement('span');
+  label.className = 'img-card-sub';
+  label.textContent = bytes ? formatBytes(bytes) : '';
+  const link = document.createElement('a');
+  link.className = 'img-card-btn';
+  link.href = `/api/image/${encodeURIComponent(id)}`;
+  link.setAttribute('download', `zaya-image-${id}.jpg`);
+  link.textContent = t(state.lang, 'chat.imageDownload');
+  bar.append(label, link);
+
+  wrap.append(img, bar);
+  return wrap;
+}
+
+function splitPdfMarkers(text) {
+  const found = [];
+  const body = String(text || '')
+    .replace(PDF_MARKER, (_m, id, title, bytes) => {
+      found.push({ id, title: decodeURIComponent(title || ''), bytes: Number(bytes) || 0 });
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+  return { body, found };
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function pdfCardEl({ id, title, bytes }) {
+  const card = document.createElement('div');
+  card.className = 'pdf-card';
+
+  const icon = document.createElement('span');
+  icon.className = 'pdf-card-icon';
+  icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+  const meta = document.createElement('span');
+  meta.className = 'pdf-card-meta';
+  const name = document.createElement('strong');
+  name.textContent = title || t(state.lang, 'chat.pdfCard');
+  const sub = document.createElement('span');
+  sub.className = 'pdf-card-sub';
+  sub.textContent = `PDF${bytes ? ` · ${formatBytes(bytes)}` : ''}`;
+  meta.append(name, sub);
+
+  const link = document.createElement('a');
+  link.className = 'pdf-card-btn';
+  link.href = `/api/pdf/${encodeURIComponent(id)}`;
+  link.setAttribute('download', '');
+  link.textContent = t(state.lang, 'chat.pdfDownload');
+
+  card.append(icon, meta, link);
+  return card;
+}
+
 function paintAssistant(wrap, text, { streaming = false } = {}) {
   const bubble = wrap.querySelector('.bubble');
   if (!bubble) return;
@@ -493,8 +736,22 @@ function paintAssistant(wrap, text, { streaming = false } = {}) {
     bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     return;
   }
-  bubble.innerHTML = renderMarkdown(text);
+  const { body: withoutPdf, found } = splitPdfMarkers(text);
+  const { body, found: images } = splitImageMarkers(withoutPdf);
+  bubble.innerHTML = renderMarkdown(body);
   decorate(bubble, { copyLabel: t(state.lang, 'chat.copy'), copiedLabel: t(state.lang, 'chat.copied') });
+  if (images.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'img-cards';
+    for (const item of images) wrap.appendChild(imageCardEl(item));
+    bubble.appendChild(wrap);
+  }
+  if (found.length) {
+    const cards = document.createElement('div');
+    cards.className = 'pdf-cards';
+    for (const item of found) cards.appendChild(pdfCardEl(item));
+    bubble.appendChild(cards);
+  }
   if (streaming) {
     const caret = document.createElement('span');
     caret.className = 'caret';
@@ -624,6 +881,11 @@ const ERROR_TEXT = {
   daily_limit: 'err.daily_limit',
   conversation_full: 'err.conversation_full',
   conversation_limit: 'err.conversation_limit',
+  IMAGE_PROVIDER: 'err.imageFailed',
+  IMAGE_BUSY: 'err.imageBusy',
+  IMAGE_BAD: 'err.imageFailed',
+  IMAGE_TOO_LARGE: 'err.imageFailed',
+  PDF_TOO_LARGE: 'err.pdfTooLarge',
 };
 
 /** Formats the Cairo clock time a quota window reopens. */
@@ -828,6 +1090,24 @@ function stopStreaming() {
 }
 
 /* --------------------------------------------------------------- composer */
+/**
+ * The PDF chip fills the input with the phrasing the server recognises, so the
+ * user only adds a topic. It never sends anything by itself.
+ */
+function wirePdfChip() {
+  const chip = $('#pdf-chip');
+  if (!chip) return;
+  chip.addEventListener('click', () => {
+    if (state.streaming) return;
+    const prefill = t(state.lang, 'chat.pdfPrefill');
+    const current = el.input.value.trim();
+    el.input.value = current ? `${prefill}${current}` : prefill;
+    el.input.focus();
+    autosize();
+    el.input.setSelectionRange(el.input.value.length, el.input.value.length);
+  });
+}
+
 function autosize() {
   el.input.style.height = 'auto';
   el.input.style.height = `${Math.min(el.input.scrollHeight, 190)}px`;
@@ -1038,6 +1318,17 @@ function wireViewportHeight() {
 function wireEvents() {
   $$('[data-auth-tab]').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.authTab)));
   el.authForm.addEventListener('submit', submitAuth);
+  $('#set-pw-save')?.addEventListener('click', savePassword);
+  el.verifyForm?.addEventListener('submit', submitVerify);
+  el.verifyResend?.addEventListener('click', resendVerify);
+  el.verifyChange?.addEventListener('click', () => {
+    el.verifyForm.classList.add('is-hidden');
+    el.changeForm.classList.remove('is-hidden');
+    el.changeError.textContent = '';
+    el.changeForm.querySelector('[name="newEmail"]')?.focus();
+  });
+  el.verifyBack?.addEventListener('click', hideVerify);
+  el.changeForm?.addEventListener('submit', submitChangeEmail);
 
   el.composer.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1244,6 +1535,7 @@ async function boot() {
   setLang(state.lang, { persist: false });
   setAuthMode('login');
   wireEvents();
+  wirePdfChip();
   wirePwa();
   registerSW();
   updateStreamingUI();
