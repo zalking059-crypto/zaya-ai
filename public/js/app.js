@@ -432,6 +432,34 @@ async function submitChangeEmail(e) {
   }
 }
 
+/* ------------------------------------------------------- password change */
+async function savePassword() {
+  const cur = $('#set-pw-current');
+  const next = $('#set-pw-new');
+  const conf = $('#set-pw-confirm');
+  const err = $('#set-pw-error');
+  if (!cur || !next || !conf || !err) return;
+  err.textContent = '';
+  const value = next.value;
+  if (value.length < 8 || !/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) {
+    err.textContent = t(state.lang, 'settings.passwordWeak');
+    return;
+  }
+  if (value !== conf.value) {
+    err.textContent = t(state.lang, 'settings.passwordMismatch');
+    return;
+  }
+  try {
+    await api.changePassword(cur.value, value);
+    cur.value = next.value = conf.value = '';
+    toast(t(state.lang, 'settings.passwordSaved'), 'ok');
+  } catch (e) {
+    if (e.code === 'invalid_credentials') err.textContent = t(state.lang, 'settings.passwordWrong');
+    else if (e.code === 'validation') err.textContent = t(state.lang, 'settings.passwordWeak');
+    else err.textContent = t(state.lang, 'auth.errGeneric');
+  }
+}
+
 async function enterApp(user) {
   state.user = user;
   loadUsage();
@@ -1158,6 +1186,7 @@ function wireViewportHeight() {
 function wireEvents() {
   $$('[data-auth-tab]').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.authTab)));
   el.authForm.addEventListener('submit', submitAuth);
+  $('#set-pw-save')?.addEventListener('click', savePassword);
   el.verifyForm?.addEventListener('submit', submitVerify);
   el.verifyResend?.addEventListener('click', resendVerify);
   el.verifyChange?.addEventListener('click', () => {
