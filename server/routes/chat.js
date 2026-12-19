@@ -202,7 +202,7 @@ async function usageFor(store, userId) {
 export { usageFor };
 
 router.post('/chat', requireAuth, async (req, res) => {
-  const { conversationId, content, regenerate } = req.body || {};
+  const { conversationId, content, regenerate, fileId } = req.body || {};
 
   if (!req.user.email_verified) {
     return res.status(403).json({
@@ -239,13 +239,25 @@ router.post('/chat', requireAuth, async (req, res) => {
       userText = lastUser.content;
     } else {
       userText = String(content || '').trim();
-      if (!userText) return res.status(400).json({ error: 'validation', message: 'Message is empty' });
+      // A file can be the whole point of the message, so an attachment is
+      // enough on its own.
+      if (!userText && !fileId) return res.status(400).json({ error: 'validation', message: 'Message is empty' });
       if (userText.length > MAX_INPUT) {
         return res.status(400).json({ error: 'validation', message: `Message is too long (max ${MAX_INPUT})` });
       }
       if (conversationId) {
         conv = await store.getConversation(conversationId, req.user.id);
         if (!conv) return res.status(404).json({ error: 'not_found' });
+      }
+    }
+
+    /* ------------------------------------------------ 1a. attachment */
+    let attachment = null;
+    if (fileId && !regenerate) {
+      const storeForFile = await getStore();
+      attachment = await storeForFile.getChatFile(String(fileId), req.user.id);
+      if (!attachment) {
+        return res.status(400).json({ error: 'validation', message: 'الملف المرفق مش موجود' });
       }
     }
 
@@ -290,13 +302,14 @@ router.post('/chat', requireAuth, async (req, res) => {
       await store.deleteMessagesFrom(conv.id, lastAssistant.seq);
     } else {
       if (!conv) conv = await store.createConversation(req.user.id, titleFrom(userText));
-      const userMsg = await store.addMessage(conv.id, { role: 'user', content: userText });
+      const shownText = attachment ? `${userText}\n\n[مرفق: ${attachment.name}]`.trim() : userText;
+      const userMsg = await store.addMessage(conv.id, { role: 'user', content: shownText });
       const all = await store.listMessages(conv.id);
       if (all.filter((m) => m.role === 'user').length === 1) {
         await store.renameConversation(conv.id, req.user.id, titleFrom(userText));
         conv = await store.getConversation(conv.id, req.user.id);
       }
-      sse(res, { type: 'user', message: { id: userMsg.id, role: 'user', content: userText } });
+      sse(res, { type: 'user', message: { id: userMsg.id, role: 'user', content: shownText } });
     }
 
     const history = (await store.listMessages(conv.id))
@@ -332,7 +345,30 @@ router.post('/chat', requireAuth, async (req, res) => {
     const settings = await siteSettings(store);
     const systemPrompt =
       req.user.system_prompt?.trim() || settings.default_system_prompt?.trim() || DEFAULT_SYSTEM;
-    const messages = [{ role: 'system', content: `${systemPrompt}\n\n${IDENTITY}` }, ...history];
+    // The attachment travels with this turn only: text files are inlined as
+    // text, images go to the model as an inline image.
+    let turnContent = null;
+    let historyForModel = history;
+    if (attachment) {
+      historyForModel = history.slice(0, -1);
+      if (attachment.kind === 'image') {
+        turnContent = [
+          { type: 'text', text: userText || 'اشرح الصورة دي.' },
+          {
+            type: 'image_url',
+            image_url: { url: `data:${attachment.mime};base64,${Buffer.from(attachment.data).toString('base64')}` },
+          },
+        ];
+      } else {
+        turnContent = `المستخدم أرفق ملف "${attachment.name}". محتواه:\n\n${attachment.textContent}\n\nطلبه: ${userText || 'لخّص الملف.'}`;
+      }
+    }
+
+    const messages = [
+      { role: 'system', content: `${systemPrompt}\n\n${IDENTITY}` },
+      ...historyForModel,
+      ...(turnContent ? [{ role: 'user', content: turnContent }] : []),
+    ];
     const modelOverride = (await pickModel(store, userText)) || settings.default_model?.trim() || null;
     let text = '';
 
