@@ -7,16 +7,16 @@
 <meta name="description" content="ZAYA AI — a bilingual (Arabic / English) AI assistant. Your Ideas. Your Intelligence.">
 <meta name="theme-color" content="#101827" id="meta-theme">
 <meta name="color-scheme" content="dark light">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest?v={{v}}">
 <link rel="icon" href="/assets/icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ZAYA AI">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="/js/sw-kill.js"></script>
-<link rel="stylesheet" href="/css/app.css">
-<link rel="stylesheet" href="/css/hljs.css">
-<link rel="stylesheet" href="/css/design-v2.css">
+<script src="/js/sw-kill.js?v={{v}}"></script>
+<link rel="stylesheet" href="/css/app.css?v={{v}}">
+<link rel="stylesheet" href="/css/hljs.css?v={{v}}">
+<link rel="stylesheet" href="/css/design-v2.css?v={{v}}">
 <style>
   /* Painted inline so the waking state shows before app.css finishes loading. */
   #wake{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#0b1020;color:#e8eefb;
@@ -388,7 +388,7 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="/vendor/vendor.js"></script>
-<script type="module" src="/js/app.js"></script>
+<script src="/vendor/vendor.js?v={{v}}"></script>
+<script type="module" src="/js/app.js?v={{v}}"></script>
 </body>
 </html>
