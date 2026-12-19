@@ -348,6 +348,35 @@ router.patch(
   })
 );
 
+router.post(
+  '/settings/password',
+  requireAuth,
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    const user = await store.getUserById(req.user.id);
+    if (!user) return res.status(401).json({ error: 'unauthorized' });
+
+    const hasPassword = Boolean(user.password_hash);
+    if (hasPassword && !verifyPassword(currentPassword, user.password_hash)) {
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is wrong' });
+    }
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      return res.status(400).json({ error: 'validation', message: PASSWORD_HINT });
+    }
+    if (hasPassword && currentPassword === newPassword) {
+      return res.status(400).json({ error: 'same_password', message: 'Choose a different password' });
+    }
+
+    await store.setPasswordHash(user.id, hashPassword(newPassword));
+    await store.deleteOtherSessions(user.id, req.cookies?.[COOKIE_NAME]);
+    logAccessEvent(req, { user, kind: 'login', path: '/password-change' });
+    res.json({ ok: true });
+  })
+);
+
 router.delete(
   '/account',
   requireAuth,
