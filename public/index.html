@@ -307,6 +307,25 @@
       </section>
 
       <section class="set-section">
+        <h3 data-i18n="settings.password">كلمة المرور</h3>
+        <label class="field">
+          <span data-i18n="settings.currentPassword">كلمة المرور الحالية</span>
+          <input type="password" id="set-pw-current" autocomplete="current-password" placeholder="••••••••">
+        </label>
+        <label class="field">
+          <span data-i18n="settings.newPassword">كلمة المرور الجديدة</span>
+          <input type="password" id="set-pw-new" autocomplete="new-password" placeholder="••••••••">
+        </label>
+        <label class="field">
+          <span data-i18n="settings.confirmPassword">تأكيد كلمة المرور</span>
+          <input type="password" id="set-pw-confirm" autocomplete="new-password" placeholder="••••••••">
+        </label>
+        <p class="set-help" data-i18n="settings.passwordHint">8 حروف على الأقل، فيهم حرف ورقم. أي جهاز تاني هيتقفل بعد التغيير.</p>
+        <p class="form-error" id="set-pw-error" role="alert" aria-live="polite"></p>
+        <button class="btn btn-ghost btn-block" id="set-pw-save" data-i18n="settings.savePassword">حفظ كلمة المرور</button>
+      </section>
+
+      <section class="set-section">
         <h3 data-i18n="settings.persona">شخصية المساعد</h3>
         <p class="set-help" data-i18n="settings.systemPromptHint">تعليمات بتتبعت مع كل محادثة. سيبها فاضية لاستخدام الافتراضي.</p>
         <textarea id="set-prompt" rows="4" data-i18n-ph="settings.systemPromptPh" placeholder="مثال: اتكلم معايا بالمصري، وكن مختصر."></textarea>
