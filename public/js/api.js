@@ -61,6 +61,11 @@ export const api = {
   me: () => request('/api/auth/me'),
   usage: () => request('/api/usage'),
   googleStatus: () => request('/api/auth/google/status'),
+  verifyEmail: (email, code) => request('/api/auth/verify-email', { method: 'POST', body: { email, code } }),
+  resendVerification: (email) =>
+    request('/api/auth/resend-verification', { method: 'POST', body: { email } }),
+  changeEmail: (email, password, newEmail) =>
+    request('/api/auth/change-email', { method: 'POST', body: { email, password, newEmail } }),
   login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
   register: (name, email, password, lang) =>
     request('/api/auth/register', { method: 'POST', body: { name, email, password, lang } }),
