@@ -11,6 +11,7 @@ import { getStore } from '../store/index.js';
 import { LIMITS, windowEnd } from '../limits.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
 import { dailyResetInfo, isDailyQuota } from '../quota.js';
+import { buildPdfDocument, isPdfRequest } from '../pdf/generate.js';
 
 const router = express.Router();
 const provider = resolveProvider();
@@ -333,6 +334,62 @@ router.post('/chat', requireAuth, async (req, res) => {
     const messages = [{ role: 'system', content: `${systemPrompt}\n\n${IDENTITY}` }, ...history];
     const modelOverride = (await pickModel(store, userText)) || settings.default_model?.trim() || null;
     let text = '';
+
+    /* ------------------------------------------------- 4a. PDF request */
+    // "اعمل لي ملف PDF عن ..." builds a real document instead of a chat reply.
+    // Same message, same quota, same conversation: only the answer differs.
+    if (!regenerate && isPdfRequest(userText)) {
+      try {
+        const built = await buildPdfDocument({
+          provider,
+          prompt: userText,
+          model: modelOverride,
+          signal: controller.signal,
+        });
+        const stored = await store.addPdfDoc({
+          userId: req.user.id,
+          conversationId: conv.id,
+          filename: built.filename,
+          title: built.title,
+          sizeBytes: built.buffer.length,
+          data: built.buffer,
+        });
+        const intro = `جهزت الملف: **${built.title}**`;
+        const marker = `[[pdf:${stored.id}|${encodeURIComponent(built.title)}|${built.buffer.length}]]`;
+        const content = `${intro}\n\n${marker}`;
+        if (!aborted) {
+          sse(res, { type: 'delta', text: intro });
+          sse(res, { type: 'delta', text: `\n\n${marker}` });
+        }
+        await store.updateMessage(assistantRow.id, { content, status: 'complete' });
+        await store.touchConversation(conv.id);
+        store
+          .logAiEvent({ kind: 'ok', model: modelOverride || provider.model, userId: req.user.id })
+          .catch(() => {});
+        sse(res, {
+          type: 'done',
+          message: { id: assistantRow.id, content, status: 'complete' },
+          model: modelOverride || provider.model,
+        });
+      } catch (err) {
+        if (aborted || err?.name === 'AbortError') {
+          await store.updateMessage(assistantRow.id, { content: '', status: 'stopped' });
+          await store.touchConversation(conv.id);
+        } else {
+          const failure = err?.code === 'PDF_TOO_LARGE' ? { code: 'PDF_TOO_LARGE' } : describeFailure(err);
+          console.error(`[zaya] pdf failed code=${failure.code} status=${err?.status || '-'} provider=${provider.name}`);
+          await store.updateMessage(assistantRow.id, { content: '', status: 'error' });
+          store
+            .logAiEvent({ kind: 'error', code: failure.code, model: modelOverride || provider.model, userId: req.user.id })
+            .catch(() => {});
+          sse(res, { type: 'error', ...failure });
+        }
+      } finally {
+        res.off('close', onClose);
+        if (!res.writableEnded) res.end();
+      }
+      return;
+    }
 
     /* -------------------------------------------------------- 4. stream */
     try {
