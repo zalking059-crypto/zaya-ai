@@ -149,6 +149,40 @@
     </a>
     <p class="auth-error" id="auth-oauth-error" role="alert"></p>
 
+    <!-- Email confirmation: shown after sign-up or when a sign-in needs it -->
+    <div class="verify is-hidden" id="verify-view">
+      <h2 class="auth-title" data-i18n="verify.title">أكد إيميلك</h2>
+      <p class="auth-sub" id="verify-sub"></p>
+      <form id="verify-form" novalidate>
+        <label class="field">
+          <span data-i18n="verify.code">الكود (٦ أرقام)</span>
+          <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                 pattern="[0-9]{6}" placeholder="123456" required>
+        </label>
+        <p class="form-error" id="verify-error" role="alert" aria-live="polite"></p>
+        <button class="btn btn-primary btn-block" type="submit" id="verify-submit" data-i18n="verify.submit">تأكيد</button>
+      </form>
+      <form id="change-form" class="is-hidden" novalidate>
+        <label class="field">
+          <span data-i18n="verify.newEmail">الإيميل الجديد</span>
+          <input type="email" name="newEmail" autocomplete="email" placeholder="you@example.com" required>
+        </label>
+        <label class="field">
+          <span data-i18n="verify.password">كلمة المرور</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <p class="form-error" id="change-error" role="alert" aria-live="polite"></p>
+        <button class="btn btn-primary btn-block" type="submit" id="change-submit" data-i18n="verify.changeSubmit">حفظ وإرسال كود</button>
+      </form>
+      <div class="verify-actions">
+        <button class="link-btn" type="button" id="verify-resend" data-i18n="verify.resend">إعادة إرسال الكود</button>
+        <span class="dot-sep"></span>
+        <button class="link-btn" type="button" id="verify-change" data-i18n="verify.change">تغيير الإيميل</button>
+        <span class="dot-sep"></span>
+        <button class="link-btn" type="button" id="verify-back" data-i18n="verify.back">رجوع</button>
+      </div>
+    </div>
+
     <div class="auth-foot">
       <button class="link-btn" data-action="toggle-lang" id="auth-lang">English</button>
       <span class="dot-sep"></span>
