@@ -3,5 +3,8 @@
     <string name="app_name">ZAYA AI</string>
     <string name="offline_title">تعذّر الوصول لـ ZAYA. اتأكد من الإنترنت وجرّب تاني.</string>
     <string name="retry">إعادة المحاولة</string>
+    <string name="pick_file">اختار صورة أو ملف</string>
+    <string name="no_file_picker">مفيش تطبيق على الجهاز بيفتح الملفات. نزّل "Files" من جوجل وجرّب تاني.</string>
+    <string name="mic_denied">لازم إذن الميكروفون عشان تسجل سؤالك بصوتك. تقدر تسمح بيه من إعدادات التطبيق.</string>
     <string name="no_browser">مفيش متصفح على الجهاز يفتح تسجيل جوجل. استخدم الإيميل وكلمة المرور.</string>
 </resources>
