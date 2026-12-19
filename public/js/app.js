@@ -275,7 +275,6 @@ function showAuth() {
 }
 
 function setAuthMode(mode) {
-  if (mode !== 'login') mode = 'login'; // branch 1: sign-up by email is closed
   state.authMode = mode;
   el.tabs.dataset.active = mode;
   $$('.tab', el.tabs).forEach((b) => b.classList.toggle('is-active', b.dataset.authTab === mode));
