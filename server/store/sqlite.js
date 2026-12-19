@@ -129,9 +129,6 @@ export function createSqliteStore() {
     async countUserMessagesSince(userId, sinceIso) {
       return db.countUserMessagesSince(userId, sinceIso);
     },
-    async setAdminByEmail(email, value) {
-      db.setAdminByEmail(email, value);
-    },
 
     async bumpDailyCounter(key, day) {
       return db.bumpDailyCounter(key, day);
