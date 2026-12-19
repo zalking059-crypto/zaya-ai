@@ -248,11 +248,19 @@
         <span class="usage-dot" aria-hidden="true"></span>
         <span id="usage-text"></span>
       </div>
+      <div class="attach-chip is-hidden" id="attach-chip">
+        <span class="attach-name" id="attach-name"></span>
+        <button type="button" class="attach-remove" id="attach-remove" aria-label="remove">×</button>
+      </div>
       <form class="composer" id="composer">
         <textarea id="input" rows="1" data-i18n-ph="chat.placeholder" placeholder="اكتب رسالتك هنا…" aria-label="message"></textarea>
         <div class="composer-bar">
           <span class="hint" id="composer-hint"></span>
           <div class="composer-btns">
+            <button type="button" class="attach-btn" id="attach-btn" data-i18n-title="chat.attachTitle" title="ارفع صورة أو ملف" aria-label="attach">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <input type="file" id="attach-input" class="attach-input" accept="image/jpeg,image/png,image/webp,image/gif,text/*,.md,.csv,.json,.yml,.yaml,.xml,.js,.ts,.py,.sql,.html,.css,.log" hidden>
             <button type="button" class="pdf-chip" id="pdf-chip" data-i18n="chat.pdfChip" data-i18n-title="chat.pdfChipTitle" title="ملف PDF">ملف PDF</button>
             <button type="button" class="send-btn stop is-hidden" id="stop-btn" aria-label="stop">
               <svg><use href="#i-stop"/></svg>
