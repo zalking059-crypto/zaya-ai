@@ -96,5 +96,6 @@ export const publicUser = (u) => ({
   privacyAck: !!u.privacy_ack,
   isAdmin: !!u.is_admin,
   disabled: !!u.disabled,
+  emailVerified: u.email_verified === undefined ? true : !!u.email_verified,
   createdAt: u.created_at,
 });
