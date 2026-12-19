@@ -79,4 +79,113 @@ router.delete(
   })
 );
 
+/* ------------------------------------------------------------- exporting */
+/**
+ * A conversation as plain Markdown: readable anywhere, easy to keep, and no
+ * dependency on this server. `?format=json` gives the raw rows instead.
+ */
+const asMarkdown = (conv, messages) => {
+  // Conversations come from two shapes: getConversation (created_at) and
+  // listConversations (createdAt). A bad date must never break an export.
+  let when = '';
+  try {
+    const raw = conv.created_at || conv.createdAt;
+    when = raw ? new Date(raw).toISOString().slice(0, 16).replace('T', ' ') : '';
+  } catch {
+    when = '';
+  }
+  const lines = [`# ${conv.title}`, ''];
+  if (when) lines.push(`- التاريخ: ${when}`, '');
+  for (const m of messages) {
+    const who = m.role === 'user' ? '👤 المستخدم' : '🤖 ZAYA AI';
+    lines.push(`## ${who}`, '', String(m.content || '').trim(), '');
+  }
+  return lines.join('\n');
+};
+
+const asPlain = (conv, messages) =>
+  messages
+    .map((m) => `${m.role === 'user' ? 'المستخدم' : 'ZAYA AI'}: ${String(m.content || '').trim()}`)
+    .join('\n\n');
+
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+const fileName = (title, ext) => {
+  const base = String(title || 'zaya-chat')
+    .replace(/[\\/:*?"<>|\n\r]+/g, ' ')
+    .trim()
+    .slice(0, 60) || 'zaya-chat';
+  return `${base}-${stamp()}.${ext}`;
+};
+
+const sendExport = (res, { name, body, type }) => {
+  const buf = Buffer.from(body, 'utf8');
+  res.setHeader('Content-Type', `${type}; charset=utf-8`);
+  res.setHeader('Content-Length', String(buf.length));
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="zaya-chat-${stamp()}.${name.endsWith('.json') ? 'json' : name.endsWith('.txt') ? 'txt' : 'md'}"; filename*=UTF-8''${encodeURIComponent(name)}`
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(buf);
+};
+
+router.get(
+  '/conversations/:id/export',
+  requireAuth,
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const conv = await store.getConversation(req.params.id, req.user.id);
+    if (!conv) return res.status(404).json({ error: 'not_found' });
+    const messages = await store.listMessages(conv.id);
+    const format = String(req.query.format || 'md').toLowerCase();
+
+    if (format === 'json') {
+      return sendExport(res, {
+        name: fileName(conv.title, 'json'),
+        body: JSON.stringify({ title: conv.title, createdAt: conv.created_at, messages }, null, 2),
+        type: 'application/json',
+      });
+    }
+    if (format === 'txt') {
+      return sendExport(res, { name: fileName(conv.title, 'txt'), body: asPlain(conv, messages), type: 'text/plain' });
+    }
+    return sendExport(res, { name: fileName(conv.title, 'md'), body: asMarkdown(conv, messages), type: 'text/markdown' });
+  })
+);
+
+/** Every conversation in one file. */
+router.get(
+  '/export',
+  requireAuth,
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const list = await store.listConversations(req.user.id);
+    const format = String(req.query.format || 'md').toLowerCase();
+
+    if (format === 'json') {
+      const all = [];
+      for (const conv of list) {
+        all.push({ title: conv.title, createdAt: conv.created_at, messages: await store.listMessages(conv.id) });
+      }
+      return sendExport(res, {
+        name: `zaya-conversations-${stamp()}.json`,
+        body: JSON.stringify({ exportedAt: new Date().toISOString(), conversations: all }, null, 2),
+        type: 'application/json',
+      });
+    }
+
+    const parts = [`# محادثات ZAYA AI`, '', `- العدد: ${list.length}`, ''];
+    for (const conv of list) {
+      parts.push('---', '', asMarkdown(conv, await store.listMessages(conv.id)), '');
+    }
+    return sendExport(res, {
+      name: `zaya-conversations-${stamp()}.md`,
+      body: parts.join('\n'),
+      type: 'text/markdown',
+    });
+  })
+);
+
 export default router;
+
