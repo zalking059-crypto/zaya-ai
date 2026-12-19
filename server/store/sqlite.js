@@ -19,12 +19,47 @@ export function createSqliteStore() {
         consumed_at TEXT,
         created_at TEXT NOT NULL
       )`);
+      db.db.exec(`CREATE TABLE IF NOT EXISTS pdf_docs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        conversation_id TEXT,
+        filename TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL
+      )`);
       db.db.exec(`CREATE TABLE IF NOT EXISTS app_login_codes (
         code TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
         expires_at TEXT NOT NULL,
         used_at TEXT
       )`);
+    },
+
+    async addPdfDoc({ userId, conversationId = null, filename, title = '', sizeBytes, data }) {
+      const id = `pdf_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      db.db
+        .prepare(
+          `INSERT INTO pdf_docs (id, user_id, conversation_id, filename, title, size_bytes, data, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, String(userId), conversationId, String(filename), String(title), Number(sizeBytes), data, new Date().toISOString());
+      return { id, filename, title, sizeBytes };
+    },
+    async getPdfDoc(id, userId) {
+      const row = db.db.prepare('SELECT * FROM pdf_docs WHERE id = ? AND user_id = ?').get(String(id), String(userId));
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        conversationId: row.conversation_id,
+        filename: row.filename,
+        title: row.title,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
     },
 
     async createUser(u) {
