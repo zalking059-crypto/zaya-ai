@@ -96,6 +96,15 @@ export function createSqliteStore() {
     async setSettings(patch) {
       return db.setSettings(patch);
     },
+    async logAiEvent(e) {
+      db.logAiEvent(e);
+    },
+    async oldestUserMessageSince(userId, sinceIso) {
+      return db.oldestUserMessageSince(userId, sinceIso);
+    },
+    async usageStats(opts) {
+      return db.usageStats(opts);
+    },
     async logVisit(v) {
       db.logVisit(v);
     },
