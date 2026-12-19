@@ -12,8 +12,8 @@
 (function () {
   if (!('serviceWorker' in navigator) || !window.caches) return;
 
-  var CURRENT = 'zaya-v5';
-  var LEGACY = /^zaya-v[0-4]$/;
+  var CURRENT = 'zaya-v6';
+  var LEGACY = /^zaya-v[0-5]$/;
   var KEY = 'zaya.sw.killed';
 
   function reloadOnce(reason) {
