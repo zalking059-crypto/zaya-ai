@@ -8,6 +8,7 @@
 import express from 'express';
 import { requireAuth } from '../auth.js';
 import { getStore } from '../store/index.js';
+import { LIMITS, windowEnd } from '../limits.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
 import { dailyResetInfo, isDailyQuota } from '../quota.js';
 
@@ -40,14 +41,14 @@ const IDENTITY = [
   'Never mention the story in ordinary conversation, and never repeat it unless asked again.',
 ].join(' ');
 
-const MAX_INPUT = 8000;
-// Context and storage caps. They keep one account from growing a conversation
-// or a context window without bound as the app scales.
-const HISTORY_LIMIT = Number(process.env.MAX_CONTEXT_MESSAGES || 24);
-const MAX_MESSAGES_PER_CONVERSATION = Number(process.env.MAX_MESSAGES_PER_CONVERSATION || 400);
-const MAX_CONVERSATIONS_PER_USER = Number(process.env.MAX_CONVERSATIONS_PER_USER || 200);
-const MAX_DAILY_MESSAGES = Number(process.env.MAX_DAILY_MESSAGES || 300);
-const MAX_REQUESTS_PER_MINUTE = 20;
+// Every cap comes from server/limits.js so the chat route, /api/usage and the
+// admin panel always report the same numbers.
+const MAX_INPUT = LIMITS.inputChars;
+const HISTORY_LIMIT = LIMITS.contextMessages;
+const MAX_MESSAGES_PER_CONVERSATION = LIMITS.messagesPerConversation;
+const MAX_CONVERSATIONS_PER_USER = LIMITS.conversationsPerUser;
+const MAX_DAILY_MESSAGES = LIMITS.dailyMessages;
+const MAX_REQUESTS_PER_MINUTE = LIMITS.requestsPerMinute;
 
 const buckets = new Map();
 function rateLimited(userId) {
@@ -165,16 +166,45 @@ function describeFailure(err) {
   const daily = code === 'QUOTA_DAY' || (code === 'RATE_LIMIT' && isDailyQuota(err));
   if (daily) {
     const { resetAt, cairoTime } = dailyResetInfo();
-    return { code: 'QUOTA_DAY', resetAt, cairoTime };
+    return { code: 'QUOTA_DAY', resetAt, cairoTime, shared: true };
   }
   if (code === 'RATE_LIMIT') return { code: 'RATE_LIMIT', retryAfterMs: err?.retryDelayMs || 20_000 };
   return { code };
 }
 
+/**
+ * The caller's own usage, in the shape the browser renders. The daily counter is
+ * a rolling 24h window: `resetsAt` is when the oldest message in the window
+ * leaves it, so the number can only go down from there.
+ */
+async function usageFor(store, userId) {
+  const since = new Date(Date.now() - LIMITS.windowMs).toISOString();
+  const used = await store.countUserMessagesSince(userId, since);
+  const oldest = await store.oldestUserMessageSince(userId, since);
+  return {
+    daily: {
+      limit: MAX_DAILY_MESSAGES,
+      used,
+      remaining: Math.max(0, MAX_DAILY_MESSAGES - used),
+      percent: Math.min(100, Math.round((used / MAX_DAILY_MESSAGES) * 100)),
+      resetsAt: oldest ? windowEnd(oldest) : null,
+      windowHours: 24,
+    },
+    conversation: { limit: MAX_MESSAGES_PER_CONVERSATION },
+    conversations: { limit: MAX_CONVERSATIONS_PER_USER },
+    input: { limit: MAX_INPUT },
+    perMinute: { limit: MAX_REQUESTS_PER_MINUTE },
+  };
+}
+
+export { usageFor };
+
 router.post('/chat', requireAuth, async (req, res) => {
   const { conversationId, content, regenerate } = req.body || {};
 
   if (rateLimited(req.user.id)) {
+    const store0 = await getStore();
+    store0.logAiEvent({ kind: 'error', code: 'rate_limited', userId: req.user.id }).catch(() => {});
     return res.status(429).json({ error: 'rate_limited', message: 'Too many requests, slow down a little.' });
   }
 
@@ -213,16 +243,21 @@ router.post('/chat', requireAuth, async (req, res) => {
     /* -------------------------------------------------- 1b. caps */
     if (!regenerate) {
       const since = new Date(Date.now() - 86_400_000).toISOString();
-      if ((await store.countUserMessagesSince(req.user.id, since)) >= MAX_DAILY_MESSAGES) {
+      const usage = await usageFor(store, req.user.id);
+      if (usage.daily.used >= MAX_DAILY_MESSAGES) {
+        store.logAiEvent({ kind: 'error', code: 'daily_limit', userId: req.user.id }).catch(() => {});
         return res.status(429).json({
           error: 'daily_limit',
           message: `Daily message limit reached (${MAX_DAILY_MESSAGES}). It resets within 24 hours.`,
+          usage,
         });
       }
       if (conv && (await store.countMessages(conv.id)) >= MAX_MESSAGES_PER_CONVERSATION) {
+        store.logAiEvent({ kind: 'error', code: 'conversation_full', userId: req.user.id }).catch(() => {});
         return res.status(400).json({
           error: 'conversation_full',
           message: 'This conversation reached its message limit. Start a new chat to keep going.',
+          usage,
         });
       }
       if (!conv && (await store.countConversations(req.user.id)) >= MAX_CONVERSATIONS_PER_USER) {
@@ -306,6 +341,9 @@ router.post('/chat', requireAuth, async (req, res) => {
       if (result?.text && result.text.length > text.length) text = result.text;
       await store.updateMessage(assistantRow.id, { content: text, status: 'complete' });
       await store.touchConversation(conv.id);
+      store
+        .logAiEvent({ kind: 'ok', model: modelOverride || provider.model, userId: req.user.id })
+        .catch(() => {});
       sse(res, {
         type: 'done',
         message: { id: assistantRow.id, content: text, status: 'complete' },
@@ -322,6 +360,9 @@ router.post('/chat', requireAuth, async (req, res) => {
           `[zaya] chat failed code=${failure.code} status=${err?.status || '-'} provider=${provider.name}`
         );
         await store.updateMessage(assistantRow.id, { content: text, status: 'error' });
+        store
+          .logAiEvent({ kind: 'error', code: failure.code, model: modelOverride || provider.model, userId: req.user.id })
+          .catch(() => {});
         sse(res, { type: 'error', ...failure });
       }
     } finally {
