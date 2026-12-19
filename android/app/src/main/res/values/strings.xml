@@ -3,4 +3,5 @@
     <string name="app_name">ZAYA AI</string>
     <string name="offline_title">تعذّر الوصول لـ ZAYA. اتأكد من الإنترنت وجرّب تاني.</string>
     <string name="retry">إعادة المحاولة</string>
+    <string name="no_browser">مفيش متصفح على الجهاز يفتح تسجيل جوجل. استخدم الإيميل وكلمة المرور.</string>
 </resources>
