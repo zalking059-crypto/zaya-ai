@@ -3,9 +3,11 @@
  *
  * Speech to text uses Gemini (the key the site already has) with the recorded
  * audio inline - no extra account, no extra key, and it handles Egyptian Arabic
- * far better than browser dictation. Text to speech uses the free Pollinations
- * audio endpoint; when that is unavailable the client falls back to the device
- * voice, so the button always does something real.
+ * far better than browser dictation. Text to speech also uses Gemini only.
+ *
+ * PRIVACY RULE for this file: a reply's text never leaves for any provider other
+ * than Gemini. If Gemini speech is unavailable the route answers 503 and the
+ * client reads the reply with the device voice instead of calling someone else.
  */
 import express from 'express';
 import { requireAuth } from '../auth.js';
@@ -16,7 +18,6 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 export const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const DEFAULT_ROOT = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_STT_MODEL = 'gemini-3.5-flash-lite';
-const TTS_URL = 'https://text.pollinations.ai/openai';
 
 const apiRoot = (env = process.env) =>
   (env.GEMINI_BASE_URL || DEFAULT_ROOT).trim().replace(/\/+$/, '').replace(/\/openai$/, '') || DEFAULT_ROOT;
@@ -156,69 +157,23 @@ router.post(
     if (!text) return res.status(400).json({ error: 'validation', message: 'مفيش نص' });
 
     const key = process.env.GEMINI_API_KEY || process.env.AI_API_KEY || '';
-
-    // 1) Gemini speech model, when the key has it: no watermark, no queue.
-    if (key) {
-      const wav = await geminiSpeech(text, key);
-      if (wav && wav.length > 1024) {
-        res.setHeader('Content-Type', 'audio/wav');
-        res.setHeader('Content-Length', String(wav.length));
-        res.setHeader('Cache-Control', 'no-store');
-        return res.end(wav);
-      }
+    if (!key) {
+      return res.status(503).json({ error: 'tts_unavailable', message: 'الصوت مش متاح دلوقتي' });
     }
 
-    // 2) Free keyless provider; it allows one reply per ~45s per network, so a
-    //    busy moment is retried instead of failing straight away.
-    try {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const out = await pollinationsSpeech(text);
-        if (out) {
-          res.setHeader('Content-Type', out.format === 'wav' ? 'audio/wav' : 'audio/mpeg');
-          res.setHeader('Content-Length', String(out.buffer.length));
-          res.setHeader('Cache-Control', 'no-store');
-          return res.end(out.buffer);
-        }
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 8_000 : 20_000));
-      }
-      return res.status(502).json({ error: 'tts_failed' });
-    } catch (err) {
-      console.error(`[zaya] tts error code=${err?.name || 'NETWORK'}`);
-      return res.status(502).json({ error: 'tts_failed' });
+    // Gemini is the only voice provider. No text of a reply is ever sent
+    // anywhere else; the client falls back to the device voice instead.
+    const wav = await geminiSpeech(text, key);
+    if (!wav || wav.length <= 1024) {
+      console.error('[zaya] tts unavailable (gemini)');
+      return res.status(503).json({ error: 'tts_unavailable', message: 'الصوت مش متاح دلوقتي' });
     }
+
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Content-Length', String(wav.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(wav);
   })
 );
-
-/** Pollinations audio. Returns null on a busy/limit answer so the caller retries. */
-async function pollinationsSpeech(text) {
-  const r = await fetch(TTS_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model: 'openai-audio',
-      voice: 'alloy',
-      modalities: ['text', 'audio'],
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You are a text reader. Read the user text exactly, in its own language, with a warm neutral tone. Do not add anything.',
-        },
-        { role: 'user', content: text },
-      ],
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!r.ok) {
-    console.error(`[zaya] tts provider status=${r.status}`);
-    return null;
-  }
-  const data = await r.json().catch(() => null);
-  const b64 = data?.choices?.[0]?.message?.audio?.data || '';
-  if (!b64) return null;
-  const buffer = Buffer.from(b64, 'base64');
-  if (!buffer.length) return null;
-  return { buffer, format: data?.choices?.[0]?.message?.audio?.format || 'mp3' };
-}
 
 export default router;
