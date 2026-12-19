@@ -54,6 +54,17 @@ const SCHEMA = `
     created_at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS pdf_docs (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id TEXT,
+    filename        TEXT NOT NULL,
+    title           TEXT NOT NULL DEFAULT '',
+    size_bytes      INTEGER NOT NULL,
+    data            BYTEA NOT NULL,
+    created_at      TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS email_codes (
     id          TEXT PRIMARY KEY,
     user_id     TEXT NOT NULL,
@@ -441,6 +452,31 @@ export function createPostgresStore(connectionString, options = {}) {
       ]),
     async deleteMessagesFrom(conversationId, seq) {
       await q('DELETE FROM messages WHERE conversation_id = ? AND seq >= ?', [conversationId, seq]);
+    },
+
+    /* ---------------------------------------------------- generated PDFs */
+    async addPdfDoc({ userId, conversationId = null, filename, title = '', sizeBytes, data }) {
+      const id = `pdf_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      await q(
+        `INSERT INTO pdf_docs (id, user_id, conversation_id, filename, title, size_bytes, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, userId, conversationId, filename, title, sizeBytes, data, nowIso()]
+      );
+      return { id, filename, title, sizeBytes };
+    },
+    async getPdfDoc(id, userId) {
+      const row = await one('SELECT * FROM pdf_docs WHERE id = ? AND user_id = ?', [id, userId]);
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        conversationId: row.conversation_id,
+        filename: row.filename,
+        title: row.title,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
     },
 
     async bumpDailyCounter(key, day = new Date().toISOString().slice(0, 10)) {
