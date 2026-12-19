@@ -642,6 +642,46 @@ function renderSuggestions() {
  * with a download button, so the file is one tap away in the chat.
  */
 const PDF_MARKER = /\[\[pdf:([A-Za-z0-9_]+)\|([^\]|]*)\|(\d+)\]\]/g;
+const IMG_MARKER = /\[\[img:([A-Za-z0-9_]+)\|(\d+)\]\]/g;
+
+/** Generated images arrive as [[img:<id>|<bytes>]] and become inline pictures. */
+function splitImageMarkers(text) {
+  const found = [];
+  const body = String(text || '')
+    .replace(IMG_MARKER, (_m, id, bytes) => {
+      found.push({ id, bytes: Number(bytes) || 0 });
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+  return { body, found };
+}
+
+function imageCardEl({ id, bytes }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'img-card';
+
+  const img = document.createElement('img');
+  img.src = `/api/image/${encodeURIComponent(id)}`;
+  img.alt = t(state.lang, 'chat.imageAlt');
+  img.loading = 'lazy';
+  img.className = 'img-card-media';
+
+  const bar = document.createElement('div');
+  bar.className = 'img-card-bar';
+  const label = document.createElement('span');
+  label.className = 'img-card-sub';
+  label.textContent = bytes ? formatBytes(bytes) : '';
+  const link = document.createElement('a');
+  link.className = 'img-card-btn';
+  link.href = `/api/image/${encodeURIComponent(id)}`;
+  link.setAttribute('download', `zaya-image-${id}.jpg`);
+  link.textContent = t(state.lang, 'chat.imageDownload');
+  bar.append(label, link);
+
+  wrap.append(img, bar);
+  return wrap;
+}
 
 function splitPdfMarkers(text) {
   const found = [];
@@ -696,9 +736,16 @@ function paintAssistant(wrap, text, { streaming = false } = {}) {
     bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     return;
   }
-  const { body, found } = splitPdfMarkers(text);
+  const { body: withoutPdf, found } = splitPdfMarkers(text);
+  const { body, found: images } = splitImageMarkers(withoutPdf);
   bubble.innerHTML = renderMarkdown(body);
   decorate(bubble, { copyLabel: t(state.lang, 'chat.copy'), copiedLabel: t(state.lang, 'chat.copied') });
+  if (images.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'img-cards';
+    for (const item of images) wrap.appendChild(imageCardEl(item));
+    bubble.appendChild(wrap);
+  }
   if (found.length) {
     const cards = document.createElement('div');
     cards.className = 'pdf-cards';
@@ -834,6 +881,11 @@ const ERROR_TEXT = {
   daily_limit: 'err.daily_limit',
   conversation_full: 'err.conversation_full',
   conversation_limit: 'err.conversation_limit',
+  IMAGE_PROVIDER: 'err.imageFailed',
+  IMAGE_BUSY: 'err.imageBusy',
+  IMAGE_BAD: 'err.imageFailed',
+  IMAGE_TOO_LARGE: 'err.imageFailed',
+  PDF_TOO_LARGE: 'err.pdfTooLarge',
 };
 
 /** Formats the Cairo clock time a quota window reopens. */
