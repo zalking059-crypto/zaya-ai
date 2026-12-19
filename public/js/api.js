@@ -59,6 +59,7 @@ async function readStream(res, onEvent) {
 export const api = {
   config: () => request('/api/config'),
   me: () => request('/api/auth/me'),
+  usage: () => request('/api/usage'),
   googleStatus: () => request('/api/auth/google/status'),
   login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
   register: (name, email, password, lang) =>
@@ -85,14 +86,16 @@ export const api = {
     if (!res.ok) {
       let message = `HTTP ${res.status}`;
       let code = null;
+      let body = null;
       try {
-        const j = await res.json();
-        message = j.message || j.error || message;
-        code = j.error;
+        body = await res.json();
+        message = body.message || body.error || message;
+        code = body.error;
       } catch {}
       const err = new Error(message);
       err.status = res.status;
       err.code = code;
+      if (body && body.usage) err.usage = body.usage;
       throw err;
     }
     await readStream(res, onEvent);
