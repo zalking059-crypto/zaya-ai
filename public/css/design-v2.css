@@ -664,3 +664,9 @@ body.drawer-open { overflow: hidden; }
   0%, 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.5); }
   50% { box-shadow: 0 0 0 7px rgba(229, 72, 77, 0); }
 }
+
+.img-card-note {
+  margin: 0; padding: 0 12px 10px;
+  font-size: 11px; line-height: 1.6;
+  color: var(--text-3);
+}
