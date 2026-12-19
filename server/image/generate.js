@@ -10,6 +10,8 @@
  * Nothing the user writes is executed: the prompt is URL-encoded into a query
  * string and the response is checked for type and size before it is stored.
  */
+import { geminiImage } from './gemini.js';
+
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_BASE = 'https://image.pollinations.ai/prompt';
 export const IMAGE_SIZE = 1024;
@@ -39,13 +41,14 @@ export function imagePromptFrom(text) {
 }
 
 /** URL for one generation. `seed` keeps repeats of the same prompt varied. */
-export function imageUrl(prompt, { width = IMAGE_SIZE, height = IMAGE_SIZE, seed = null } = {}) {
+export function imageUrl(prompt, { width = IMAGE_SIZE, height = IMAGE_SIZE, seed = null, model = null } = {}) {
   const q = new URLSearchParams({
     width: String(width),
     height: String(height),
     nologo: 'true',
     seed: String(seed ?? Math.floor(Math.random() * 1_000_000)),
   });
+  if (model) q.set('model', model);
   return `${IMAGE_BASE}/${encodeURIComponent(prompt)}?${q.toString()}`;
 }
 
@@ -68,29 +71,53 @@ export async function buildImage(prompt, { signal, timeoutMs = 75_000 } = {}) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) throw Object.assign(new Error('empty prompt'), { code: 'IMAGE_EMPTY' });
 
+  // 1) Gemini with the key the site already has: fastest and highest quality
+  //    when the image model is enabled for it.
+  const gemini = await geminiImage(cleanPrompt, { signal, timeoutMs: 45_000 });
+  if (gemini && gemini.buffer.length <= IMAGE_MAX_BYTES) {
+    return {
+      buffer: gemini.buffer,
+      mime: gemini.mime,
+      prompt: cleanPrompt,
+      width: IMAGE_SIZE,
+      height: IMAGE_SIZE,
+      provider: 'gemini',
+    };
+  }
+
+  // 2) Free keyless provider.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
   if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
   try {
-    const url = imageUrl(cleanPrompt);
-    // The free tier allows one image every ~45s per network, so a busy moment
-    // answers 402 FREE_LIMIT. Wait and retry a couple of times before failing.
+    // The free queue answers 402 (one image per ~45s per network) or 503 (queue
+    // full) when it is busy. Both are worth a short wait, and the lighter model
+    // often has room when the big one does not.
+    const attempts = [
+      { model: null, wait: 3_000 },
+      { model: 'turbo', wait: 6_000 },
+      { model: null, wait: 9_000 },
+    ];
     let res = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    let lastStatus = 0;
+    for (let i = 0; i < attempts.length; i += 1) {
+      const attempt = attempts[i];
+      const url = imageUrl(cleanPrompt, { model: attempt.model });
       res = await fetch(url, { signal: controller.signal, headers: { accept: 'image/*' } });
+      lastStatus = res.status;
       if (res.ok) break;
-      if (res.status !== 402) break;
-      if (attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 16_000));
+      if (![402, 429, 503].includes(res.status)) break;
+      if (i === attempts.length - 1) break;
+      await new Promise((resolve) => setTimeout(resolve, attempt.wait));
       if (controller.signal.aborted) break;
     }
     if (!res || !res.ok) {
-      const busy = res && res.status === 402;
-      throw Object.assign(new Error(`image provider ${res?.status}`), {
+      const busy = [402, 429, 503].includes(lastStatus);
+      throw Object.assign(new Error(`image provider ${lastStatus}`), {
         code: busy ? 'IMAGE_BUSY' : 'IMAGE_PROVIDER',
-        status: res?.status,
+        status: lastStatus,
       });
     }
 
@@ -105,6 +132,7 @@ export async function buildImage(prompt, { signal, timeoutMs = 75_000 } = {}) {
       prompt: cleanPrompt,
       width: IMAGE_SIZE,
       height: IMAGE_SIZE,
+      provider: 'pollinations',
     };
   } finally {
     clearTimeout(timer);
