@@ -8,10 +8,10 @@
    - Admin pages are never cached at all: they are gated, personalised and
      carry Cache-Control: no-store from the server.
 */
-const VERSION = 'zaya-v5';
+const VERSION = 'zaya-v6';
+// HTML is deliberately NOT cached: a cached shell is how a deploy goes missing
+// for a user who already had the app open. Everything here is code or an image.
 const SHELL = [
-  '/',
-  '/index.html',
   '/css/app.css',
   '/css/hljs.css',
   '/css/design-v2.css',
@@ -60,39 +60,13 @@ self.addEventListener('fetch', (event) => {
   if (NEVER_CACHE.test(url.pathname)) return; // straight to the network
 
   if (request.mode === 'navigate') {
-    if (SHELL_PATHS.has(url.pathname)) {
-      // Cache-first shell: on a cold start the server can take 30-60s to answer,
-      // and a blank tab for that long looks broken. The cached shell paints at
-      // once, the app shows its waking state, and the fresh HTML is fetched in
-      // the background for the next visit.
-      event.respondWith(
-        caches.match('/index.html').then((cached) => {
-          const network = fetch(request)
-            .then((res) => {
-              if (res.ok) {
-                const copy = res.clone();
-                caches.open(VERSION).then((c) => c.put('/index.html', copy)).catch(() => {});
-              }
-              return res;
-            })
-            .catch(() => cached || Response.error());
-          return cached || network;
-        })
-      );
-      return;
-    }
-
-    // Any other page: network first, cached copy only as an offline fallback.
+    // Every page comes from the network, always. The browser paints its waking
+    // screen from inline HTML while Render spins up, so there is nothing to gain
+    // from a cached shell - and a cached shell hides new buttons after a deploy.
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(request, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(request).then((r) => r || caches.match('/index.html')))
+      fetch(new Request(request.url, { cache: 'no-store', credentials: 'same-origin' })).catch(() =>
+        caches.match('/offline.html').then((r) => r || Response.error())
+      )
     );
     return;
   }
