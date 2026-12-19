@@ -563,8 +563,5 @@ export function createPostgresStore(connectionString, options = {}) {
         todayTimes: todayRows.map((r) => r.at),
       };
     },
-    async setAdminByEmail(email, value = true) {
-      await q('UPDATE users SET is_admin = ? WHERE lower(email) = ?', [value ? 1 : 0, String(email).toLowerCase()]);
-    },
   };
 }
