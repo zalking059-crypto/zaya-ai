@@ -54,6 +54,17 @@ const SCHEMA = `
     created_at      TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS image_docs (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id TEXT,
+    prompt          TEXT NOT NULL DEFAULT '',
+    mime            TEXT NOT NULL DEFAULT 'image/jpeg',
+    size_bytes      INTEGER NOT NULL,
+    data            BYTEA NOT NULL,
+    created_at      TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS pdf_docs (
     id              TEXT PRIMARY KEY,
     user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -452,6 +463,30 @@ export function createPostgresStore(connectionString, options = {}) {
       ]),
     async deleteMessagesFrom(conversationId, seq) {
       await q('DELETE FROM messages WHERE conversation_id = ? AND seq >= ?', [conversationId, seq]);
+    },
+
+    /* ------------------------------------------------- generated images */
+    async addImageDoc({ userId, conversationId = null, prompt = '', mime = 'image/jpeg', sizeBytes, data }) {
+      const id = `img_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      await q(
+        `INSERT INTO image_docs (id, user_id, conversation_id, prompt, mime, size_bytes, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, userId, conversationId, prompt, mime, sizeBytes, data, nowIso()]
+      );
+      return { id, mime, sizeBytes };
+    },
+    async getImageDoc(id, userId) {
+      const row = await one('SELECT * FROM image_docs WHERE id = ? AND user_id = ?', [id, userId]);
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        prompt: row.prompt,
+        mime: row.mime,
+        sizeBytes: Number(row.size_bytes),
+        data: row.data,
+        createdAt: row.created_at,
+      };
     },
 
     /* ---------------------------------------------------- generated PDFs */
