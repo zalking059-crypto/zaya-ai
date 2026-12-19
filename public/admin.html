@@ -40,6 +40,7 @@
   <button class="adm-tab" data-tab="users" data-i18n="adm.users">المستخدمون</button>
   <button class="adm-tab" data-tab="convs" data-i18n="adm.convs">المحادثات</button>
   <button class="adm-tab" data-tab="visits" data-i18n="adm.visits">الزيارات</button>
+  <button class="adm-tab" data-tab="usage" data-i18n="adm.usageTab">الاستخدام</button>
   <button class="adm-tab" data-tab="settings" data-i18n="adm.settings">إعدادات الموقع</button>
 </nav>
 
@@ -128,6 +129,25 @@
       <span class="muted" id="visit-count"></span>
     </div>
     <div class="table-wrap"><table id="visit-table"></table></div>
+  </section>
+
+  <!-- USAGE (developer panel) -->
+  <section class="adm-panel is-hidden" data-panel="usage">
+    <div class="cards" id="usage-cards"></div>
+    <div class="adm-grid">
+      <div class="adm-card">
+        <h3 data-i18n="adm.usageCodes">أخطاء حسب الكود</h3>
+        <div id="usage-codes" class="bars"></div>
+      </div>
+      <div class="adm-card">
+        <h3 data-i18n="adm.usageModels">طلبات حسب الموديل</h3>
+        <div id="usage-models" class="bars"></div>
+      </div>
+    </div>
+    <div class="adm-card">
+      <h3 data-i18n="adm.usageLimits">الحدود المطبقة (من السيرفر)</h3>
+      <div class="table-wrap"><table id="usage-limits"></table></div>
+    </div>
   </section>
 
   <!-- SETTINGS -->
