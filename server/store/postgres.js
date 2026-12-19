@@ -190,16 +190,17 @@ export function createPostgresStore(connectionString, options = {}) {
       // with email_verified = 0 and must confirm the code sent to them.
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1');
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TEXT');
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip TEXT');
     },
     async close() {
       if (pool.end) await pool.end();
     },
 
-    async createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark' }) {
+    async createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark', signupIp = null }) {
       const id = `usr_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
       const row = await one(
-        `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, privacy_ack, email_verified, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?) RETURNING *`,
+        `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, privacy_ack, email_verified, signup_ip, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?) RETURNING *`,
         [
           id,
           String(email).trim().toLowerCase(),
@@ -209,6 +210,7 @@ export function createPostgresStore(connectionString, options = {}) {
           lang,
           theme,
           googleId ? 1 : 0,
+          signupIp || null,
           nowIso(),
         ]
       );
@@ -312,6 +314,22 @@ export function createPostgresStore(connectionString, options = {}) {
     },
     async deleteSession(token) {
       if (token) await q('DELETE FROM sessions WHERE token = ?', [token]);
+    },
+    async deleteOtherSessions(userId, keepToken) {
+      if (!userId) return;
+      if (keepToken) {
+        await q('DELETE FROM sessions WHERE user_id = ? AND token <> ?', [String(userId), String(keepToken)]);
+      } else {
+        await q('DELETE FROM sessions WHERE user_id = ?', [String(userId)]);
+      }
+    },
+    async countSignupsFromIp(ip, sinceIso) {
+      if (!ip) return 0;
+      const row = await one('SELECT COUNT(*)::int AS n FROM users WHERE signup_ip = ? AND created_at > ?', [
+        String(ip),
+        String(sinceIso),
+      ]);
+      return row ? Number(row.n) : 0;
     },
     async renewSession(token, days = 30) {
       if (!token) return null;
