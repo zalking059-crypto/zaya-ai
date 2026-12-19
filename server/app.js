@@ -13,6 +13,7 @@ import googleRoutes, { googleStatus } from './routes/google.js';
 import pdfRoutes from './routes/pdf.js';
 import imageRoutes from './routes/image.js';
 import uploadRoutes from './routes/upload.js';
+import voiceRoutes from './routes/voice.js';
 
 const app = express();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -123,6 +124,7 @@ app.use('/api', imageRoutes);
 // Uploads arrive as base64 JSON, so this route gets a bigger body limit than
 // the rest of the API (which stays at 1mb).
 app.use('/api', express.json({ limit: '9mb' }), uploadRoutes);
+app.use('/api', express.json({ limit: '12mb' }), voiceRoutes);
 app.use(googleRoutes);
 app.use(adminRoutes);
 
