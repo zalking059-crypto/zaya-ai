@@ -12,6 +12,7 @@ import { LIMITS, windowEnd } from '../limits.js';
 import { resolveProvider, providerStatus } from '../providers/index.js';
 import { dailyResetInfo, isDailyQuota } from '../quota.js';
 import { buildPdfDocument, isPdfRequest } from '../pdf/generate.js';
+import { buildImage, isImageRequest, imagePromptFrom } from '../image/generate.js';
 
 const router = express.Router();
 const provider = resolveProvider();
@@ -334,6 +335,50 @@ router.post('/chat', requireAuth, async (req, res) => {
     const messages = [{ role: 'system', content: `${systemPrompt}\n\n${IDENTITY}` }, ...history];
     const modelOverride = (await pickModel(store, userText)) || settings.default_model?.trim() || null;
     let text = '';
+
+    /* ----------------------------------------------- 4a. image request */
+    // "اعمل لي صورة ..." draws one with a free keyless provider, stores the
+    // bytes and shows it inline. Same message, same quota, same conversation.
+    if (!regenerate && isImageRequest(userText)) {
+      try {
+        const prompt = imagePromptFrom(userText);
+        const made = await buildImage(prompt, { signal: controller.signal });
+        const stored = await store.addImageDoc({
+          userId: req.user.id,
+          conversationId: conv.id,
+          prompt: made.prompt,
+          mime: made.mime,
+          sizeBytes: made.buffer.length,
+          data: made.buffer,
+        });
+        const intro = 'الصورة جاهزة';
+        const marker = `[[img:${stored.id}|${made.buffer.length}]]`;
+        const content = `${intro}\n\n${marker}`;
+        if (!aborted) {
+          sse(res, { type: 'delta', text: intro });
+          sse(res, { type: 'delta', text: `\n\n${marker}` });
+        }
+        await store.updateMessage(assistantRow.id, { content, status: 'complete' });
+        await store.touchConversation(conv.id);
+        store.logAiEvent({ kind: 'ok', model: 'pollinations-image', userId: req.user.id }).catch(() => {});
+        sse(res, { type: 'done', message: { id: assistantRow.id, content, status: 'complete' }, model: 'pollinations-image' });
+      } catch (err) {
+        if (aborted || err?.name === 'AbortError') {
+          await store.updateMessage(assistantRow.id, { content: '', status: 'stopped' });
+          await store.touchConversation(conv.id);
+        } else {
+          const code = ['IMAGE_TOO_LARGE', 'IMAGE_PROVIDER', 'IMAGE_BAD'].includes(err?.code) ? err.code : 'IMAGE_PROVIDER';
+          console.error(`[zaya] image failed code=${code} status=${err?.status || '-'}`);
+          await store.updateMessage(assistantRow.id, { content: '', status: 'error' });
+          store.logAiEvent({ kind: 'error', code, userId: req.user.id }).catch(() => {});
+          sse(res, { type: 'error', code });
+        }
+      } finally {
+        res.off('close', onClose);
+        if (!res.writableEnded) res.end();
+      }
+      return;
+    }
 
     /* ------------------------------------------------- 4a. PDF request */
     // "اعمل لي ملف PDF عن ..." builds a real document instead of a chat reply.
