@@ -130,6 +130,13 @@ if (!userColumns.includes('is_admin')) {
 if (!userColumns.includes('disabled')) {
   db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0');
 }
+if (!userColumns.includes('signup_ip')) {
+  db.exec('ALTER TABLE users ADD COLUMN signup_ip TEXT');
+}
+if (!userColumns.includes('email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
+  db.exec('ALTER TABLE users ADD COLUMN email_verified_at TEXT');
+}
 if (!userColumns.includes('google_id')) {
   db.exec('ALTER TABLE users ADD COLUMN google_id TEXT');
 }
@@ -156,7 +163,7 @@ export const newId = (prefix) => `${prefix}_${crypto.randomBytes(9).toString('ba
 
 /* ---------------------------------------------------------------- users */
 
-export function createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark' }) {
+export function createUser({ email, name, passwordHash = '', googleId = null, lang = 'ar', theme = 'dark', signupIp = null }) {
   const user = {
     id: newId('usr'),
     email: email.trim().toLowerCase(),
@@ -166,11 +173,13 @@ export function createUser({ email, name, passwordHash = '', googleId = null, la
     lang,
     theme,
     system_prompt: null,
+    email_verified: googleId ? 1 : 0,
+    signup_ip: signupIp || null,
     created_at: nowIso(),
   };
   db.prepare(
-    `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO users (id, email, name, password_hash, google_id, lang, theme, system_prompt, email_verified, signup_ip, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     user.id,
     user.email,
@@ -180,6 +189,8 @@ export function createUser({ email, name, passwordHash = '', googleId = null, la
     user.lang,
     user.theme,
     null,
+    user.email_verified,
+    user.signup_ip,
     user.created_at
   );
   return user;
