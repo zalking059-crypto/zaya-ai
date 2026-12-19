@@ -36,6 +36,17 @@ const el = {
   stop: $('#stop-btn'),
   googleBtn: $('#google-btn'),
   oauthError: $('#auth-oauth-error'),
+  verifyView: $('#verify-view'),
+  verifyForm: $('#verify-form'),
+  verifySub: $('#verify-sub'),
+  verifyError: $('#verify-error'),
+  verifySubmit: $('#verify-submit'),
+  verifyResend: $('#verify-resend'),
+  verifyChange: $('#verify-change'),
+  verifyBack: $('#verify-back'),
+  changeForm: $('#change-form'),
+  changeError: $('#change-error'),
+  changeSubmit: $('#change-submit'),
   hint: $('#composer-hint'),
   privacy: $('#privacy-banner'),
   modal: $('#settings-modal'),
@@ -63,6 +74,7 @@ const state = {
   controller: null,
   deferredInstall: null,
   settingsSnapshot: null,
+  verifyEmail: null,
 };
 
 /* ---------------------------------------------------------------- utils */
@@ -251,6 +263,7 @@ function showOauthError(code) {
 
 /* ------------------------------------------------------------------ auth */
 function showAuth() {
+  hideVerify();
   el.authView.classList.remove('is-hidden');
   el.shell.classList.add('is-hidden');
   state.user = null;
@@ -294,10 +307,21 @@ async function submitAuth(e) {
       state.authMode === 'register'
         ? await api.register(name, email, password, state.lang)
         : await api.login(email, password);
+    if (res && res.needsVerification) {
+      el.authForm.reset();
+      showVerify(res.email, '');
+      return;
+    }
     el.authForm.reset();
     await enterApp(res.user);
   } catch (err) {
     if (err.code === 'email_taken') el.authError.textContent = t(state.lang, 'auth.errEmailTaken');
+    else if (err.code === 'email_unverified') {
+      el.authForm.reset();
+      showVerify(err.email || email, t(state.lang, 'verify.needFirst'));
+      return;
+    } else if (err.code === 'mail_not_configured' || err.code === 'mail_failed')
+      el.authError.textContent = t(state.lang, 'verify.errSend');
     else if (err.code === 'invalid_credentials') el.authError.textContent = t(state.lang, 'auth.errCredentials');
     else if (err.code === 'validation') el.authError.textContent = t(state.lang, 'auth.errFields');
     else if (err.code === 'account_disabled') el.authError.textContent = t(state.lang, 'auth.errDisabled');
@@ -309,6 +333,102 @@ async function submitAuth(e) {
     el.authSubmit.disabled = false;
     el.authSubmit.classList.remove('is-loading');
     el.authSubmit.textContent = label;
+  }
+}
+
+/* ------------------------------------------------------- email verification */
+/**
+ * Shown after sign-up, and when a sign-in is refused because the address was
+ * never confirmed. The email/password form stays one click away.
+ */
+function showVerify(email, message) {
+  state.verifyEmail = email;
+  if (el.verifyView) el.verifyView.classList.remove('is-hidden');
+  el.authForm.classList.add('is-hidden');
+  el.tabs.classList.add('is-hidden');
+  if (el.googleBtn) el.googleBtn.classList.add('is-hidden');
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.add('is-hidden');
+  if (el.verifySub) el.verifySub.textContent = t(state.lang, 'verify.sentTo').replace('{email}', email);
+  if (el.verifyError) el.verifyError.textContent = message || '';
+  if (el.changeForm) el.changeForm.classList.add('is-hidden');
+  if (el.verifyForm) {
+    el.verifyForm.reset();
+    el.verifyForm.classList.remove('is-hidden');
+    const input = el.verifyForm.querySelector('[name="code"]');
+    if (input) input.focus();
+  }
+}
+
+function hideVerify() {
+  if (el.verifyView) el.verifyView.classList.add('is-hidden');
+  el.authForm.classList.remove('is-hidden');
+  el.tabs.classList.remove('is-hidden');
+  const enabled = !!state.googleOnly;
+  if (el.googleBtn) el.googleBtn.classList.toggle('is-hidden', !enabled);
+  const divider = document.getElementById('google-or');
+  if (divider) divider.classList.toggle('is-hidden', !enabled);
+  state.verifyEmail = null;
+}
+
+async function submitVerify(e) {
+  e.preventDefault();
+  const code = String(new FormData(el.verifyForm).get('code') || '').replace(/\s+/g, '');
+  el.verifyError.textContent = '';
+  if (!/^\d{6}$/.test(code)) {
+    el.verifyError.textContent = t(state.lang, 'verify.errCode');
+    return;
+  }
+  el.verifySubmit.disabled = true;
+  try {
+    const res = await api.verifyEmail(state.verifyEmail, code);
+    hideVerify();
+    await enterApp(res.user);
+  } catch (err) {
+    if (err.code === 'code_expired') el.verifyError.textContent = t(state.lang, 'verify.errExpired');
+    else if (err.code === 'too_many_attempts') el.verifyError.textContent = t(state.lang, 'verify.errAttempts');
+    else if (err.code === 'invalid_code') el.verifyError.textContent = t(state.lang, 'verify.errCode');
+    else if (err.code === 'already_verified') el.verifyError.textContent = t(state.lang, 'verify.errVerified');
+    else if (err.status === 429) el.verifyError.textContent = t(state.lang, 'verify.errRate');
+    else el.verifyError.textContent = t(state.lang, 'auth.errGeneric');
+  } finally {
+    el.verifySubmit.disabled = false;
+  }
+}
+
+async function resendVerify() {
+  el.verifyError.textContent = '';
+  el.verifyResend.disabled = true;
+  try {
+    const res = await api.resendVerification(state.verifyEmail);
+    if (res.mailSent) toast(t(state.lang, 'verify.resent'), 'ok');
+    else el.verifyError.textContent = t(state.lang, 'verify.errSend');
+  } catch (err) {
+    if (err.code === 'resend_limit') el.verifyError.textContent = t(state.lang, 'verify.errLimit');
+    else el.verifyError.textContent = t(state.lang, 'verify.errSend');
+  } finally {
+    el.verifyResend.disabled = false;
+  }
+}
+
+async function submitChangeEmail(e) {
+  e.preventDefault();
+  const form = new FormData(el.changeForm);
+  const newEmail = String(form.get('newEmail') || '').trim();
+  const password = String(form.get('password') || '');
+  el.changeError.textContent = '';
+  el.changeSubmit.disabled = true;
+  try {
+    const res = await api.changeEmail(state.verifyEmail, password, newEmail);
+    showVerify(res.email, t(state.lang, 'verify.changed'));
+    toast(t(state.lang, 'verify.resent'), 'ok');
+  } catch (err) {
+    if (err.code === 'email_taken') el.changeError.textContent = t(state.lang, 'auth.errEmailTaken');
+    else if (err.code === 'invalid_credentials') el.changeError.textContent = t(state.lang, 'auth.errCredentials');
+    else if (err.code === 'validation') el.changeError.textContent = t(state.lang, 'auth.errFields');
+    else el.changeError.textContent = t(state.lang, 'auth.errGeneric');
+  } finally {
+    el.changeSubmit.disabled = false;
   }
 }
 
@@ -1038,6 +1158,16 @@ function wireViewportHeight() {
 function wireEvents() {
   $$('[data-auth-tab]').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.authTab)));
   el.authForm.addEventListener('submit', submitAuth);
+  el.verifyForm?.addEventListener('submit', submitVerify);
+  el.verifyResend?.addEventListener('click', resendVerify);
+  el.verifyChange?.addEventListener('click', () => {
+    el.verifyForm.classList.add('is-hidden');
+    el.changeForm.classList.remove('is-hidden');
+    el.changeError.textContent = '';
+    el.changeForm.querySelector('[name="newEmail"]')?.focus();
+  });
+  el.verifyBack?.addEventListener('click', hideVerify);
+  el.changeForm?.addEventListener('submit', submitChangeEmail);
 
   el.composer.addEventListener('submit', (e) => {
     e.preventDefault();
