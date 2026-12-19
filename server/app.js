@@ -1,5 +1,6 @@
 import './env.js';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './env.js';
 import { attachUser } from './auth.js';
@@ -149,18 +150,47 @@ app.get('/api/ping', (_req, res) => {
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
 /* ---------------------------------------------------------------- static */
+/**
+ * Build id for asset URLs. Every deploy gets a different one, so a browser that
+ * cached app.css / app.js under the old query string simply asks for the new
+ * ones. Render exposes the commit; local runs fall back to boot time.
+ */
+const BUILD_ID = (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 12) || String(Date.now());
+
+/** The SPA shell, read once, with {{v}} replaced by the build id. */
+const SHELL_HTML = (() => {
+  try {
+    const raw = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+    return raw.split('{{v}}').join(BUILD_ID);
+  } catch {
+    return null;
+  }
+})();
+
+const NO_STORE = 'no-store, no-cache, must-revalidate, max-age=0';
+
 app.use(
   express.static(PUBLIC_DIR, {
     index: false,
     etag: true,
     setHeaders(res, filePath) {
       const name = path.basename(filePath);
-      if (name === 'sw.js' || name.endsWith('.webmanifest')) {
-        res.setHeader('Cache-Control', 'no-cache');
+      const ext = path.extname(filePath).toLowerCase();
+      // HTML, the service worker and the manifest must never be served stale:
+      // a cached shell is exactly how a new UI goes missing after a deploy.
+      if (ext === '.html' || name === 'sw.js' || ext === '.webmanifest') {
+        res.setHeader('Cache-Control', NO_STORE);
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      } else if (ext === '.js' || ext === '.css') {
+        // Code always revalidates (cheap 304 when unchanged, fresh file when not).
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate, max-age=0');
       } else if (filePath.includes(`${path.sep}vendor${path.sep}`) || filePath.includes(`${path.sep}assets${path.sep}`)) {
+        // Images and the vendor bundle are content-stable; the HTML links them
+        // with a build-id query, so a deploy still reaches the user at once.
         res.setHeader('Cache-Control', 'public, max-age=604800');
       } else {
-        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate, max-age=0');
       }
     },
   })
@@ -169,8 +199,12 @@ app.use(
 // SPA shell for every non-API GET
 app.get('*', (req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
-  res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  res.setHeader('Cache-Control', NO_STORE);
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('X-Zaya-Build', BUILD_ID);
+  if (!SHELL_HTML) return res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  res.type('html').send(SHELL_HTML);
 });
 
 /* ----------------------------------------------------------- error handler */
