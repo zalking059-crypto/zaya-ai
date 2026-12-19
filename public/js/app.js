@@ -254,6 +254,9 @@ function showAuth() {
   el.authView.classList.remove('is-hidden');
   el.shell.classList.add('is-hidden');
   state.user = null;
+  state.usage = null;
+  const usageLine = $('#usage-line');
+  if (usageLine) usageLine.hidden = true;
   state.activeId = null;
   state.messages = [];
 }
@@ -311,6 +314,7 @@ async function submitAuth(e) {
 
 async function enterApp(user) {
   state.user = user;
+  loadUsage();
   document.getElementById('admin-link')?.classList.toggle('is-hidden', !user.isAdmin);
   el.authView.classList.add('is-hidden');
   el.shell.classList.remove('is-hidden');
@@ -635,6 +639,50 @@ function cairoTime(iso) {
   }
 }
 
+/* ------------------------------------------------------------ usage meter */
+/* The number comes from the server (/api/usage) and is only rendered here; the
+   limit itself is enforced in the chat route, never in the browser. */
+async function loadUsage() {
+  if (!state.user) return;
+  try {
+    state.usage = await api.usage();
+    renderUsage();
+  } catch {
+    /* the meter is a nicety: never break the chat over it */
+  }
+}
+
+function renderUsage() {
+  const daily = state.usage?.daily;
+  const line = $('#usage-line');
+  const text = $('#usage-text');
+  if (!daily || !line || !text) return;
+
+  line.hidden = false;
+  const percent = Number(daily.percent) || 0;
+  line.classList.toggle('is-warn', percent >= 80 && daily.remaining > 0);
+  line.classList.toggle('is-full', daily.remaining === 0);
+
+  if (daily.remaining === 0) {
+    const when = daily.resetsAt
+      ? t(state.lang, 'usage.resetAt').replace('{time}', cairoTime(daily.resetsAt))
+      : '';
+    text.textContent = t(state.lang, 'usage.full').replace('{limit}', daily.limit).replace('{reset}', when);
+  } else {
+    text.textContent = t(state.lang, 'usage.left').replace('{left}', daily.remaining).replace('{limit}', daily.limit);
+  }
+
+  // One warning per day when the user crosses 80%.
+  const today = new Date().toISOString().slice(0, 10);
+  if (percent >= 80 && daily.remaining > 0 && localStorage.getItem('zaya.usage.warned') !== today) {
+    localStorage.setItem('zaya.usage.warned', today);
+    toast(
+      t(state.lang, 'usage.warn80').replace('{percent}', String(percent)).replace('{left}', String(daily.remaining)),
+      'err'
+    );
+  }
+}
+
 /**
  * One place that turns a server error code into a sentence a person can act on.
  * Provider text never reaches this function, so nothing technical leaks through.
@@ -643,6 +691,16 @@ function errorMessage(code, meta = {}) {
   const lang = state.lang;
   if (code === 'QUOTA_DAY') {
     return t(lang, 'err.QUOTA_DAY').replace('{time}', meta.resetAt ? cairoTime(meta.resetAt) : '10:00');
+  }
+  if (code === 'daily_limit') {
+    const daily = state.usage?.daily;
+    const when =
+      daily?.resetsAt && meta.usage === undefined
+        ? t(lang, 'usage.resetAt').replace('{time}', cairoTime(daily.resetsAt))
+        : '';
+    return t(lang, 'err.daily_limit')
+      .replace('{limit}', String(daily?.limit ?? ''))
+      .replace('{reset}', when ? ` ${when}` : '');
   }
   if (code === 'rate_limited') {
     const minutes = Math.max(1, Math.ceil((Number(meta.retryAfter) || 60) / 60));
@@ -742,6 +800,7 @@ async function runStream({ text = null, regenerate: flag = false }) {
           paint();
         } else if (ev.type === 'done') {
           finish('complete');
+          loadUsage();
         } else if (ev.type === 'error') {
           finish('error', ev.code, { resetAt: ev.resetAt, retryAfter: Math.ceil((ev.retryAfterMs || 0) / 1000) });
         }
@@ -749,8 +808,12 @@ async function runStream({ text = null, regenerate: flag = false }) {
     });
     if (!finished) finish(acc ? 'complete' : 'error');
   } catch (err) {
+    if (err?.usage) {
+      state.usage = err.usage;
+      renderUsage();
+    }
     if (err?.name === 'AbortError') finish('stopped');
-    else finish('error', err?.code || 'PROVIDER', { retryAfter: err?.retryAfter });
+    else finish('error', err?.code || 'PROVIDER', { retryAfter: err?.retryAfter, usage: err?.usage });
   } finally {
     state.streaming = false;
     state.controller = null;
@@ -825,6 +888,7 @@ async function saveSettings() {
     };
     const { user } = await api.updateSettings(payload);
     state.user = user;
+    loadUsage();
     el.userName.textContent = user.name;
     el.userAvatar.textContent = initialOf(user.name);
     $('#save-state').textContent = t(state.lang, 'settings.saved');
