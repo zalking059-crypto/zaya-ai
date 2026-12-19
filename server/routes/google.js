@@ -22,6 +22,8 @@ const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 const STATE_COOKIE = 'zaya_oauth_state';
+const APP_COOKIE = 'zaya_oauth_app';
+export const APP_SCHEME = 'ai.zaya.app';
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 const AUTH_URL = process.env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -57,6 +59,17 @@ router.get('/auth/google', (req, res) => {
   }
   const state = crypto.randomBytes(24).toString('hex');
   setStateCookie(res, state);
+  // Started from the Android app: come back through a one-time code instead of
+  // a cookie, because the sign-in happens in the device browser, not the WebView.
+  if (String(req.query.app || '') === '1') {
+    res.cookie(APP_COOKIE, '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: isSecure(),
+      path: '/',
+      maxAge: STATE_TTL_MS,
+    });
+  }
 
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID,
@@ -69,6 +82,26 @@ router.get('/auth/google', (req, res) => {
   });
   res.redirect(`${AUTH_URL}?${params.toString()}`);
 });
+
+/** Step 3 (Android app): swap the one-time code for a session inside the WebView. */
+router.get(
+  '/auth/app-exchange',
+  wrap(async (req, res) => {
+    const code = String(req.query.code || '');
+    if (!code) return res.redirect('/?login_error=oauth_code');
+    const store = await getStore();
+    const userId = await store.consumeAppLoginCode(code);
+    if (!userId) return res.redirect('/?login_error=oauth_expired');
+    const user = await store.getUserById(userId);
+    if (!user) return res.redirect('/?login_error=oauth_expired');
+    if (user.disabled) return res.redirect('/?login_error=account_disabled');
+    const previous = req.cookies?.[COOKIE_NAME];
+    if (previous) await store.deleteSession(previous);
+    await issueSession(res, user.id);
+    logAccessEvent(req, { user, kind: 'login', path: '/login/google-app' });
+    res.redirect('/');
+  })
+);
 
 /** Step 2: Google sends the browser back here. */
 router.get(
@@ -89,8 +122,14 @@ router.get(
     // instead of raw JSON. The code is not a secret and carries no details.
     const fail = (code) => {
       res.clearCookie(STATE_COOKIE, { path: '/' });
+      if (req.cookies?.[APP_COOKIE] === '1') {
+        return res.redirect(`${APP_SCHEME}://auth-callback?error=${encodeURIComponent(code)}`);
+      }
       return res.redirect(`/?login_error=${encodeURIComponent(code)}`);
     };
+
+    const appMode = req.cookies?.[APP_COOKIE] === '1';
+    if (appMode) res.clearCookie(APP_COOKIE, { path: '/' });
 
     const expectedState = req.cookies?.[STATE_COOKIE];
     const state = String(req.query.state || '');
@@ -162,6 +201,16 @@ router.get(
     }
 
     if (user.disabled) return fail('account_disabled');
+
+    if (appMode) {
+      // The sign-in happened in the device browser; hand the app a one-time code
+      // that it exchanges for its own session inside the WebView.
+      const appCode = crypto.randomBytes(24).toString('hex');
+      await store.createAppLoginCode(appCode, user.id, 180);
+      logAccessEvent(req, { user, kind: 'login', path: '/login/google-app' });
+      if (user.is_admin) await store.logAdminLogin({ userId: user.id, email: user.email, ip });
+      return res.redirect(`${APP_SCHEME}://auth-callback?code=${appCode}`);
+    }
 
     const previous = req.cookies?.[COOKIE_NAME];
     if (previous) await store.deleteSession(previous);
