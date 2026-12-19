@@ -9,6 +9,16 @@ export function createSqliteStore() {
     engine: 'sqlite',
     async init() {
       /* schema + migrations already applied on import of db.js */
+      db.db.exec(`CREATE TABLE IF NOT EXISTS email_codes (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        consumed_at TEXT,
+        created_at TEXT NOT NULL
+      )`);
       db.db.exec(`CREATE TABLE IF NOT EXISTS app_login_codes (
         code TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -36,6 +46,45 @@ export function createSqliteStore() {
       db.db.prepare('DELETE FROM users WHERE id = ?').run(id);
     },
 
+    async setEmailVerified(userId, verified = true) {
+      db.db
+        .prepare('UPDATE users SET email_verified = ?, email_verified_at = ? WHERE id = ?')
+        .run(verified ? 1 : 0, verified ? new Date().toISOString() : null, String(userId));
+    },
+    async setUserEmail(userId, email) {
+      db.db.prepare('UPDATE users SET email = ? WHERE id = ?').run(String(email).trim().toLowerCase(), String(userId));
+      return db.getUserById(userId) || null;
+    },
+    async createEmailCode({ id, userId, salt, codeHash, expiresAt }) {
+      const now = new Date().toISOString();
+      db.db.prepare('UPDATE email_codes SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL').run(now, String(userId));
+      db.db
+        .prepare(
+          'INSERT INTO email_codes (id, user_id, salt, code_hash, expires_at, attempts, consumed_at, created_at) VALUES (?, ?, ?, ?, ?, 0, NULL, ?)'
+        )
+        .run(String(id), String(userId), String(salt), String(codeHash), String(expiresAt), now);
+    },
+    async activeEmailCode(userId) {
+      return (
+        db.db
+          .prepare(
+            'SELECT * FROM email_codes WHERE user_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1'
+          )
+          .get(String(userId), new Date().toISOString()) || null
+      );
+    },
+    async bumpEmailCodeAttempts(id) {
+      db.db.prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?').run(String(id));
+    },
+    async consumeEmailCode(id) {
+      db.db.prepare('UPDATE email_codes SET consumed_at = ? WHERE id = ?').run(new Date().toISOString(), String(id));
+    },
+    async countEmailCodesSince(userId, sinceIso) {
+      const row = db.db
+        .prepare('SELECT COUNT(*) AS n FROM email_codes WHERE user_id = ? AND created_at > ?')
+        .get(String(userId), String(sinceIso));
+      return row ? Number(row.n) : 0;
+    },
     async createAppLoginCode(code, userId, ttlSeconds = 180) {
       const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
       db.db
