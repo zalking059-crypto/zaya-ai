@@ -816,3 +816,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   font-size: 12.4px; line-height: 1.6;
 }
 [data-theme="light"] .privacy-note { background: #fff8e6; border-color: #e8c46a; color: #5b4708; }
+
+/* ------------------------------------------------- email verification view */
+.verify { margin-top: 4px; }
+.verify .auth-title { margin-bottom: 6px; }
+.verify-actions {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px; flex-wrap: wrap; margin-top: 14px;
+}
+.verify-actions .link-btn { font-size: 12.5px; }
+#verify-form, #change-form { margin-top: 6px; }
