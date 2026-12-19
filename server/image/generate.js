@@ -67,6 +67,46 @@ const looksLikeImage = (buf, type) => {
  * @param {{signal?: AbortSignal, timeoutMs?: number}} opts
  * @returns {Promise<{buffer: Buffer, mime: string, prompt: string, width: number, height: number}>}
  */
+const PROMPT_SYSTEM = [
+  'You turn a user request into ONE short English prompt for an image generator.',
+  'Reply with the prompt only: one line, under 200 characters, no quotes, no explanation.',
+  'Describe the subject, the style and the mood. Keep the user intent exactly; never add text, watermarks or logos.',
+  'If the request is vague, pick a clear, tasteful interpretation.',
+].join(' ');
+
+/**
+ * Rewrite the user's request as a clean English image prompt.
+ * Falls back to the raw request when the text model is unavailable, so an image
+ * request never fails because of this step.
+ */
+export async function buildImagePrompt(provider, userText, { signal, model = null } = {}) {
+  const raw = String(userText || '').trim();
+  if (!provider?.stream) return raw;
+  let text = '';
+  try {
+    const result = await provider.stream({
+      messages: [
+        { role: 'system', content: PROMPT_SYSTEM },
+        { role: 'user', content: raw.slice(0, 600) },
+      ],
+      signal,
+      model: model || undefined,
+      onDelta: (piece) => {
+        text += piece;
+      },
+    });
+    if (result?.text && result.text.length > text.length) text = result.text;
+  } catch {
+    return raw;
+  }
+  const line = String(text || '')
+    .split(/\n+/)
+    .map((l) => l.replace(/^["'`\s]+|["'`\s]+$/g, '').trim())
+    .filter(Boolean)[0];
+  if (!line) return raw;
+  return line.slice(0, 220);
+}
+
 export async function buildImage(prompt, { signal, timeoutMs = 75_000 } = {}) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) throw Object.assign(new Error('empty prompt'), { code: 'IMAGE_EMPTY' });
@@ -108,13 +148,13 @@ export async function buildImage(prompt, { signal, timeoutMs = 75_000 } = {}) {
       res = await fetch(url, { signal: controller.signal, headers: { accept: 'image/*' } });
       lastStatus = res.status;
       if (res.ok) break;
-      if (![402, 429, 503].includes(res.status)) break;
+      if (![402, 429, 500, 502, 503, 504].includes(res.status)) break;
       if (i === attempts.length - 1) break;
       await new Promise((resolve) => setTimeout(resolve, attempt.wait));
       if (controller.signal.aborted) break;
     }
     if (!res || !res.ok) {
-      const busy = [402, 429, 503].includes(lastStatus);
+      const busy = [402, 429, 500, 502, 503, 504].includes(lastStatus);
       throw Object.assign(new Error(`image provider ${lastStatus}`), {
         code: busy ? 'IMAGE_BUSY' : 'IMAGE_PROVIDER',
         status: lastStatus,
