@@ -373,7 +373,9 @@ router.post('/chat', requireAuth, async (req, res) => {
           await store.updateMessage(assistantRow.id, { content: '', status: 'stopped' });
           await store.touchConversation(conv.id);
         } else {
-          const code = ['IMAGE_TOO_LARGE', 'IMAGE_PROVIDER', 'IMAGE_BAD'].includes(err?.code) ? err.code : 'IMAGE_PROVIDER';
+          const code = ['IMAGE_TOO_LARGE', 'IMAGE_BUSY', 'IMAGE_PROVIDER', 'IMAGE_BAD'].includes(err?.code)
+            ? err.code
+            : 'IMAGE_PROVIDER';
           console.error(`[zaya] image failed code=${code} status=${err?.status || '-'}`);
           await store.updateMessage(assistantRow.id, { content: '', status: 'error' });
           store.logAiEvent({ kind: 'error', code, userId: req.user.id }).catch(() => {});
