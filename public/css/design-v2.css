@@ -606,3 +606,37 @@ body.drawer-open { overflow: hidden; }
 @media (max-width: 560px) {
   .img-card { max-width: 100%; }
 }
+
+
+/* -------------------------------------------------- attach button + chip */
+.attach-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-2);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.attach-btn svg { width: 16px; height: 16px; }
+.attach-btn:hover { color: var(--accent); border-color: var(--accent-line); }
+.attach-btn.is-busy { opacity: 0.55; pointer-events: none; }
+
+.attach-chip {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 860px; margin: 0 auto 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 12px; color: var(--text-2);
+}
+.attach-chip.is-hidden { display: none; }
+.attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-remove {
+  margin-inline-start: auto;
+  border: 0; background: transparent;
+  color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer;
+}
+.attach-remove:hover { color: var(--danger); }
