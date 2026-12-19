@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword, needsRehash, issueSession, clearSession, 
 import { hit, block, blockedFor, reset as resetLimit, WINDOWS } from '../ratelimit.js';
 import { validEmail, normalizeEmail, passwordProblem, PASSWORD_HINT } from '../validate.js';
 import { logAccessEvent } from '../visits.js';
+import { usageFor } from './chat.js';
 
 const router = express.Router();
 
@@ -152,6 +153,22 @@ router.post(
   wrap(async (req, res) => {
     await clearSession(req, res);
     res.json({ ok: true });
+  })
+);
+
+/**
+ * The signed-in user's own usage: messages left today (rolling 24h), when the
+ * counter drops, and every other cap that applies to them. Computed on the
+ * server, from the messages table - the browser never decides a limit.
+ */
+router.get(
+  '/usage',
+  requireAuth,
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const usage = await usageFor(store, req.user.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(usage);
   })
 );
 
