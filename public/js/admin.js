@@ -37,9 +37,6 @@ const STR = {
     'adm.active': 'نشط',
     'adm.disabled': 'معطّل',
     'adm.disable': 'تعطيل',
-    'adm.setPassword': 'كلمة مرور جديدة',
-    'adm.setPasswordTitle': 'اكتب كلمة المرور الجديدة للحساب:',
-    'adm.passwordSaved': 'اتغيرت كلمة المرور، وأي جلسة قديمة اتقفلت.',
     'adm.enable': 'تفعيل',
     'adm.delete': 'حذف',
     'adm.deleteTitle': 'حذف المستخدم؟',
@@ -145,9 +142,6 @@ const STR = {
     'adm.active': 'Active',
     'adm.disabled': 'Disabled',
     'adm.disable': 'Disable',
-    'adm.setPassword': 'New password',
-    'adm.setPasswordTitle': 'Enter the new password for this account:',
-    'adm.passwordSaved': 'Password changed and old sessions signed out.',
     'adm.enable': 'Enable',
     'adm.delete': 'Delete',
     'adm.deleteTitle': 'Delete user?',
@@ -362,9 +356,6 @@ function renderUsers() {
               ? ''
               : `<button class="mini" data-act="toggle" data-id="${esc(u.id)}" data-disabled="${u.disabled ? '1' : '0'}">
                    ${esc(u.disabled ? t('adm.enable') : t('adm.disable'))}
-                 </button>
-                 <button class="mini" data-act="password" data-id="${esc(u.id)}" data-email="${esc(u.email)}">
-                   ${esc(t('adm.setPassword'))}
                  </button>
                  <button class="mini danger" data-act="delete" data-id="${esc(u.id)}" data-email="${esc(u.email)}">
                    ${esc(t('adm.delete'))}
@@ -641,17 +632,6 @@ function wire() {
       } catch {
         toast(t('adm.error'), false);
       }
-    }
-    if (act === 'password') {
-      const pwd = prompt(`${t('adm.setPasswordTitle')}\n${btn.dataset.email}`);
-      if (!pwd) return;
-      try {
-        await api(`/api/admin/users/${id}/password`, { method: 'POST', body: { password: pwd } });
-        toast(t('adm.passwordSaved'));
-      } catch (err) {
-        toast(err?.body?.message || t('adm.error'), false);
-      }
-      return;
     }
     if (act === 'delete') {
       if (!confirm(`${t('adm.deleteTitle')}\n${btn.dataset.email}\n${t('adm.deleteBody')}`)) return;
