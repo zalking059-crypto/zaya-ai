@@ -136,9 +136,9 @@ export async function buildImage(prompt, { signal, timeoutMs = 75_000 } = {}) {
     // full) when it is busy. Both are worth a short wait, and the lighter model
     // often has room when the big one does not.
     const attempts = [
-      { model: null, wait: 3_000 },
-      { model: 'turbo', wait: 6_000 },
-      { model: null, wait: 9_000 },
+      { model: null, wait: 4_000 },
+      { model: 'turbo', wait: 12_000 },
+      { model: null, wait: 24_000 },
     ];
     let res = null;
     let lastStatus = 0;
