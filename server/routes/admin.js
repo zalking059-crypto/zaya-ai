@@ -11,10 +11,12 @@
 import express from 'express';
 import path from 'node:path';
 import { ROOT } from '../env.js';
-import { requireAuth } from '../auth.js';
+import { requireAuth, hashPassword, COOKIE_NAME } from '../auth.js';
 import { getStore } from '../store/index.js';
 import { clearSettingsCache } from './chat.js';
 import { CAIRO_TZ, hourInZone, zonedDayStart, zonedMidnightIso, zonedToday } from '../visits.js';
+import { logAccessEvent } from '../visits.js';
+import { passwordProblem, PASSWORD_HINT } from '../validate.js';
 
 const router = express.Router();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -87,6 +89,26 @@ api.post(
     if (target.is_admin) return res.status(400).json({ error: 'cannot_modify_admin' });
     await store.setUserDisabled(target.id, disabled);
     res.json({ ok: true, disabled });
+  })
+);
+
+api.post(
+  '/users/:id/password',
+  wrap(async (req, res) => {
+    const store = await getStore();
+    const password = String(req.body?.password || '');
+    const target = await store.getUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'not_found' });
+    if (target.is_admin && target.id !== req.user.id) {
+      return res.status(400).json({ error: 'cannot_modify_admin' });
+    }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: 'validation', message: PASSWORD_HINT });
+
+    await store.setPasswordHash(target.id, hashPassword(password));
+    await store.deleteOtherSessions(target.id, target.id === req.user.id ? req.cookies?.[COOKIE_NAME] : null);
+    logAccessEvent(req, { user: target, kind: 'login', path: '/admin-password-reset' });
+    res.json({ ok: true });
   })
 );
 
