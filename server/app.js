@@ -127,6 +127,8 @@ app.get('/api/health', (_req, res) => {
  * is waking up" apart from "the server is ready".
  */
 app.get('/api/auth/google/status', (_req, res) => {
+  // Google sign-in is off; the client hides the button.
+  return res.json({ enabled: false });
   res.setHeader('Cache-Control', 'no-store');
   res.json(googleStatus());
 });
