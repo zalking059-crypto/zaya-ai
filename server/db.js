@@ -349,9 +349,6 @@ export function listAdminLogins(limit = 50) {
     .all(limit);
 }
 
-export function setAdminByEmail(email, value = true) {
-  db.prepare('UPDATE users SET is_admin = ? WHERE lower(email) = ?').run(value ? 1 : 0, String(email).toLowerCase());
-}
 
 /* -------------------------------------------------------- usage counters */
 
