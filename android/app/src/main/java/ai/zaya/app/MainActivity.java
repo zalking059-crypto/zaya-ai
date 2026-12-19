@@ -1,9 +1,11 @@
 package ai.zaya.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
@@ -11,6 +13,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -22,6 +26,10 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
 
@@ -30,11 +38,30 @@ public class MainActivity extends Activity {
     private static final String HOST = "zaya-ai-bq3x.onrender.com";
     private static final int NAVY = 0xFF101827;
 
+    private static final int REQ_FILE_CHOOSER = 1001;
+    private static final int REQ_MIC = 1002;
+
+    /** What the site accepts: photos for "attach a picture", text files to read. */
+    private static final String[] PICKER_MIME_TYPES = new String[] {
+            "image/*",
+            "text/*",
+            "application/pdf",
+            "application/json",
+            "text/csv",
+            "text/plain"
+    };
+
     private WebView web;
     private boolean loadFailed = false;
     private FrameLayout overlay;
     private LinearLayout errorBox;
     private TextView errorText;
+
+    /** Pending <input type="file"> request from the page. */
+    private ValueCallback<Uri[]> filePathCallback;
+
+    /** Pending getUserMedia request, held while the runtime permission is asked. */
+    private PermissionRequest pendingWebPermission;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -62,7 +89,12 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setUserAgentString(s.getUserAgentString() + " ZAYAApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " ZAYAApp/1.1");
+        s.setSupportMultipleWindows(false);
+        // The page uploads with a file input and reads the bytes itself, so the
+        // WebView must be allowed to hand it a content:// or file:// uri.
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             s.setSafeBrowsingEnabled(true);
         }
@@ -71,7 +103,80 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, false);
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // target=_blank / window.open links stay in the app instead of being
+            // handed to another application.
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                WebView.HitTestResult result = view.getHitTestResult();
+                String data = result != null ? result.getExtra() : null;
+                if (data != null) {
+                    view.loadUrl(data);
+                    return false;
+                }
+                return false;
+            }
+
+            /**
+             * <input type="file"> - the site's paperclip button. A WebView does
+             * nothing here unless the app opens a picker itself, which is exactly
+             * why uploading worked in the browser and not in the app.
+             */
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+
+                Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+                content.addCategory(Intent.CATEGORY_OPENABLE);
+                content.setType("*/*");
+                content.putExtra(Intent.EXTRA_MIME_TYPES, PICKER_MIME_TYPES);
+                content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+
+                // "Photos" straight from the gallery when the device has one.
+                Intent gallery = new Intent(Intent.ACTION_PICK);
+                gallery.setType("image/*");
+
+                Intent chooser = Intent.createChooser(content, getString(R.string.pick_file));
+                try {
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] { gallery });
+                } catch (Exception ignored) { }
+
+                try {
+                    startActivityForResult(chooser, REQ_FILE_CHOOSER);
+                } catch (ActivityNotFoundException e) {
+                    filePathCallback = null;
+                    Toast.makeText(MainActivity.this, R.string.no_file_picker, Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                return true;
+            }
+
+            /** getUserMedia from the page: the mic needs a real runtime grant. */
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                boolean wantsAudio = false;
+                for (String res : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                        wantsAudio = true;
+                        break;
+                    }
+                }
+                if (!wantsAudio) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                    return;
+                }
+                pendingWebPermission = request;
+                requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC);
+            }
+        });
+
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -79,9 +184,6 @@ public class MainActivity extends Activity {
                 String host = u.getHost() == null ? "" : u.getHost();
                 String scheme = u.getScheme() == null ? "" : u.getScheme();
                 if (host.equals(HOST) || host.endsWith("." + HOST)) {
-                    // Google refuses OAuth inside an embedded WebView
-                    // (disallowed_useragent), so the Google flow runs in the
-                    // device browser and comes back through ai.zaya.app://auth-callback.
                     if (u.getPath() != null && u.getPath().startsWith("/auth/google")) {
                         openInBrowser(u.buildUpon().appendQueryParameter("app", "1").build());
                         return true;
@@ -106,7 +208,6 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                // A failed main-frame load also reaches onPageFinished; keep the error card up.
                 if (!loadFailed) hideOverlay();
             }
 
@@ -139,6 +240,55 @@ public class MainActivity extends Activity {
         handleAppLink(getIntent());
     }
 
+    /** Picker result -> back into the page's file input. */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_FILE_CHOOSER) {
+            if (filePathCallback == null) {
+                super.onActivityResult(requestCode, resultCode, data);
+                return;
+            }
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    List<Uri> uris = new ArrayList<>();
+                    for (int i = 0; i < count; i += 1) {
+                        uris.add(data.getClipData().getItemAt(i).getUri());
+                    }
+                    result = uris.toArray(new Uri[0]);
+                } else if (data.getData() != null) {
+                    result = new Uri[] { data.getData() };
+                }
+            }
+            filePathCallback.onReceiveValue(result);
+            filePathCallback = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /** Answer the page's getUserMedia request once the user decides. */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_MIC) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (pendingWebPermission != null) {
+                if (granted) {
+                    pendingWebPermission.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                } else {
+                    pendingWebPermission.deny();
+                }
+                pendingWebPermission = null;
+            }
+            if (!granted) {
+                Toast.makeText(this, R.string.mic_denied, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
     /** Open a URL in the device browser (Chrome), not inside the WebView. */
     private void openInBrowser(Uri url) {
         try {
@@ -151,9 +301,8 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * ai.zaya.app://auth-callback?code=... - the browser finished the Google
-     * sign-in. Exchange the one-time code inside the WebView so it gets its own
-     * session cookie, then land on the app.
+     * ai.zaya.app://auth-callback?code=... - kept for older installs; the server
+     * side of Google sign-in is retired, so this only reports the error path.
      */
     private void handleAppLink(Intent intent) {
         if (intent == null || intent.getData() == null) return;
@@ -206,7 +355,6 @@ public class MainActivity extends Activity {
         blp.topMargin = dp(22);
         center.addView(bar, blp);
 
-        // Error state, hidden until a main-frame load fails.
         errorBox = new LinearLayout(this);
         errorBox.setOrientation(LinearLayout.VERTICAL);
         errorBox.setGravity(android.view.Gravity.CENTER);
@@ -264,7 +412,6 @@ public class MainActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    // Back: close an open drawer/modal inside the site first, then web history, then exit.
     @Override
     public void onBackPressed() {
         final String js = "(function(){"
