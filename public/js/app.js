@@ -634,6 +634,61 @@ function renderSuggestions() {
   }
 }
 
+/* ------------------------------------------------------------ pdf cards */
+/**
+ * A generated document arrives as a line of the reply:
+ *   [[pdf:<id>|<url-encoded title>|<bytes>]]
+ * It is taken out of the text before markdown runs, then drawn as a real card
+ * with a download button, so the file is one tap away in the chat.
+ */
+const PDF_MARKER = /\[\[pdf:([A-Za-z0-9_]+)\|([^\]|]*)\|(\d+)\]\]/g;
+
+function splitPdfMarkers(text) {
+  const found = [];
+  const body = String(text || '')
+    .replace(PDF_MARKER, (_m, id, title, bytes) => {
+      found.push({ id, title: decodeURIComponent(title || ''), bytes: Number(bytes) || 0 });
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd();
+  return { body, found };
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function pdfCardEl({ id, title, bytes }) {
+  const card = document.createElement('div');
+  card.className = 'pdf-card';
+
+  const icon = document.createElement('span');
+  icon.className = 'pdf-card-icon';
+  icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+
+  const meta = document.createElement('span');
+  meta.className = 'pdf-card-meta';
+  const name = document.createElement('strong');
+  name.textContent = title || t(state.lang, 'chat.pdfCard');
+  const sub = document.createElement('span');
+  sub.className = 'pdf-card-sub';
+  sub.textContent = `PDF${bytes ? ` · ${formatBytes(bytes)}` : ''}`;
+  meta.append(name, sub);
+
+  const link = document.createElement('a');
+  link.className = 'pdf-card-btn';
+  link.href = `/api/pdf/${encodeURIComponent(id)}`;
+  link.setAttribute('download', '');
+  link.textContent = t(state.lang, 'chat.pdfDownload');
+
+  card.append(icon, meta, link);
+  return card;
+}
+
 function paintAssistant(wrap, text, { streaming = false } = {}) {
   const bubble = wrap.querySelector('.bubble');
   if (!bubble) return;
@@ -641,8 +696,15 @@ function paintAssistant(wrap, text, { streaming = false } = {}) {
     bubble.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     return;
   }
-  bubble.innerHTML = renderMarkdown(text);
+  const { body, found } = splitPdfMarkers(text);
+  bubble.innerHTML = renderMarkdown(body);
   decorate(bubble, { copyLabel: t(state.lang, 'chat.copy'), copiedLabel: t(state.lang, 'chat.copied') });
+  if (found.length) {
+    const cards = document.createElement('div');
+    cards.className = 'pdf-cards';
+    for (const item of found) cards.appendChild(pdfCardEl(item));
+    bubble.appendChild(cards);
+  }
   if (streaming) {
     const caret = document.createElement('span');
     caret.className = 'caret';
@@ -976,6 +1038,24 @@ function stopStreaming() {
 }
 
 /* --------------------------------------------------------------- composer */
+/**
+ * The PDF chip fills the input with the phrasing the server recognises, so the
+ * user only adds a topic. It never sends anything by itself.
+ */
+function wirePdfChip() {
+  const chip = $('#pdf-chip');
+  if (!chip) return;
+  chip.addEventListener('click', () => {
+    if (state.streaming) return;
+    const prefill = t(state.lang, 'chat.pdfPrefill');
+    const current = el.input.value.trim();
+    el.input.value = current ? `${prefill}${current}` : prefill;
+    el.input.focus();
+    autosize();
+    el.input.setSelectionRange(el.input.value.length, el.input.value.length);
+  });
+}
+
 function autosize() {
   el.input.style.height = 'auto';
   el.input.style.height = `${Math.min(el.input.scrollHeight, 190)}px`;
@@ -1403,6 +1483,7 @@ async function boot() {
   setLang(state.lang, { persist: false });
   setAuthMode('login');
   wireEvents();
+  wirePdfChip();
   wirePwa();
   registerSW();
   updateStreamingUI();
