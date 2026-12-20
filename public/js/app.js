@@ -886,6 +886,22 @@ async function toggleRecording() {
   btn.classList.add('is-recording');
 }
 
+/* ------------------------------------------------- image privacy notice */
+/**
+ * The image provider is external, so the user is told BEFORE the request leaves:
+ * the note appears as soon as the typed message looks like an image request and
+ * disappears when it does not.
+ */
+const IMAGE_INTENT_RE = /(صورة|صوره|رسمة|رسمه|لوحة|بوستر|ايقونة|أيقونة|خلفية|image|picture|pic|photo|illustration|drawing|poster|logo|icon|wallpaper)/i;
+
+function syncImageNotice() {
+  const notice = $('#img-notice');
+  if (!notice) return;
+  const text = String(el.input?.value || '');
+  const looksLikeImage = IMAGE_INTENT_RE.test(text) && text.trim().length > 3;
+  notice.classList.toggle('is-hidden', !looksLikeImage);
+}
+
 function wireVoice() {
   const btn = $('#mic-btn');
   if (btn) {
@@ -895,6 +911,33 @@ function wireVoice() {
       toggleRecording();
     });
   }
+}
+
+/**
+ * A voice that runs on this device for this language, or null.
+ * `localService` is the browser's own flag for "synthesised locally"; anything
+ * else may be a cloud voice, which we refuse to use for privacy.
+ */
+async function localVoiceFor(lang) {
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return null;
+  const pick = () => {
+    const voices = speechSynthesis.getVoices() || [];
+    const local = voices.filter((v) => v.localService === true);
+    return local.find((v) => String(v.lang || '').toLowerCase().startsWith(lang)) || null;
+  };
+  const first = pick();
+  if (first) return first;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      speechSynthesis.onvoiceschanged = null;
+      resolve(value);
+    };
+    speechSynthesis.onvoiceschanged = () => finish(pick());
+    setTimeout(() => finish(pick()), 1200);
+  });
 }
 
 /** Read a reply out loud: server audio first, device voice as the fallback. */
@@ -922,10 +965,15 @@ async function speakText(text) {
     /* fall through to the device voice */
   }
 
-  // 2) The device's own voice: nothing leaves the phone.
-  if ('speechSynthesis' in window) {
+  // 2) The device's own voice - only when it is a local (on-device) voice for
+  //    this language. A network voice would send the text away silently, so in
+  //    that case we say audio is unavailable instead.
+  const lang = /[\u0600-\u06FF]/.test(clean) ? 'ar' : 'en';
+  const voice = await localVoiceFor(lang);
+  if (voice) {
     const utter = new SpeechSynthesisUtterance(clean.slice(0, 600));
-    utter.lang = /[\u0600-\u06FF]/.test(clean) ? 'ar-EG' : 'en-US';
+    utter.lang = voice.lang || (lang === 'ar' ? 'ar-EG' : 'en-US');
+    utter.voice = voice;
     speechSynthesis.cancel();
     speechSynthesis.speak(utter);
     return;
@@ -1320,6 +1368,7 @@ function wirePdfChip() {
 }
 
 function autosize() {
+  syncImageNotice();
   el.input.style.height = 'auto';
   el.input.style.height = `${Math.min(el.input.scrollHeight, 190)}px`;
 }
